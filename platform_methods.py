@@ -57,6 +57,15 @@ def validate_arch(arch, platform_name, supported_arches):
         sys.exit(255)
 
 
+def is_bsd():
+    return (
+        sys.platform.startswith("freebsd")
+        or sys.platform.startswith("dragonfly")
+        or sys.platform.startswith("openbsd")
+        or sys.platform.startswith("netbsd")
+    )
+
+
 def get_build_version(short):
     import version
 

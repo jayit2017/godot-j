@@ -382,13 +382,7 @@ if env["import_env_vars"]:
 
 if not env["platform"]:
     # Missing `platform` argument, try to detect platform automatically
-    if (
-        sys.platform.startswith("linux")
-        or sys.platform.startswith("dragonfly")
-        or sys.platform.startswith("freebsd")
-        or sys.platform.startswith("netbsd")
-        or sys.platform.startswith("openbsd")
-    ):
+    if sys.platform.startswith("linux") or is_bsd():
         env["platform"] = "linuxbsd"
     elif sys.platform == "darwin":
         env["platform"] = "macos"

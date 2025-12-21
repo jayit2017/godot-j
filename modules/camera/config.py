@@ -1,7 +1,7 @@
 def can_build(env, platform):
-    import sys
+    from platform_methods import is_bsd
 
-    if sys.platform.startswith("freebsd") or sys.platform.startswith("openbsd"):
+    if is_bsd():
         return False
     return (
         platform == "macos"
