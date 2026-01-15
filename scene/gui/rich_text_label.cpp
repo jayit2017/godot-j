@@ -39,6 +39,7 @@
 #include "core/os/keyboard.h"
 #include "core/os/os.h"
 #include "core/string/translation_server.h"
+#include "core/variant/variant.h"
 #include "scene/gui/label.h"
 #include "scene/gui/popup_menu.h"
 #include "scene/gui/rich_text_effect.h"
@@ -46,6 +47,7 @@
 #include "scene/main/scene_tree.h"
 #include "scene/main/timer.h"
 #include "scene/resources/atlas_texture.h"
+#include "scene/resources/bbcode_mapping.h"
 #include "scene/resources/text_paragraph.h"
 #include "scene/resources/texture.h"
 #include "scene/theme/theme_db.h"
@@ -5471,6 +5473,34 @@ void RichTextLabel::append_text(const String &p_bbcode) {
 
 	String bbcode = p_bbcode.replace("\r\n", "\n");
 
+	// replace bbcode mappings
+	if (bbcode_mapping.is_valid()) {
+		const Dictionary mappings = bbcode_mapping->get_mappings();
+		for (const String mapping : mappings.get_key_list()) {
+			const String formatted_mapping = "[" + mapping + "]";
+			const String tags = mappings.get(mapping, formatted_mapping);
+			// some code based on https://github.com/godotengine/godot/pull/106651/
+			const String formatted_mapping_end = "[/" + mapping + "]";
+
+			const PackedStringArray tag_list = tags.remove_char('[').split("]");
+			String closing_tags = "";
+			for (const String &tag : tag_list) {
+				if (!tag.is_empty()) {
+					// Take the first "word" of the tag before any parameters to form the closing tag.
+					// For example, `[font slant=0.3 emb=1.0]`'s closing tag is just `[/font]`.
+					closing_tags = "[/" + tag.get_slicec('=', 0).get_slicec(' ', 0) + "]" + closing_tags;
+				}
+			}
+
+			if (bbcode.contains(formatted_mapping)) {
+				bbcode = bbcode.replace(formatted_mapping, tags);
+			}
+			if (bbcode.contains(formatted_mapping_end)) {
+				bbcode = bbcode.replace(formatted_mapping_end, closing_tags);
+			}
+		}
+	}
+
 	while (pos <= bbcode.length()) {
 		int brk_pos = bbcode.find_char('[', pos);
 
@@ -7947,6 +7977,9 @@ void RichTextLabel::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_menu_visible"), &RichTextLabel::is_menu_visible);
 	ClassDB::bind_method(D_METHOD("menu_option", "option"), &RichTextLabel::menu_option);
 
+	ClassDB::bind_method(D_METHOD("set_bbcode_mapping", "mapping"), &RichTextLabel::set_bbcode_mapping);
+	ClassDB::bind_method(D_METHOD("get_bbcode_mapping"), &RichTextLabel::get_bbcode_mapping);
+
 	// Note: set "bbcode_enabled" first, to avoid unnecessary "text" resets.
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "bbcode_enabled"), "set_use_bbcode", "is_using_bbcode");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "text", PROPERTY_HINT_MULTILINE_TEXT), "set_text", "get_text");
@@ -7968,6 +8001,7 @@ void RichTextLabel::_bind_methods() {
 
 	ADD_GROUP("Markup", "");
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "custom_effects", PROPERTY_HINT_ARRAY_TYPE, MAKE_RESOURCE_TYPE_HINT("RichTextEffect"), (PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_SCRIPT_VARIABLE)), "set_effects", "get_effects");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "bbcode_mapping", PROPERTY_HINT_RESOURCE_TYPE, BBCodeMapping::get_class_static()), "set_bbcode_mapping", "get_bbcode_mapping");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "meta_underlined"), "set_meta_underline", "is_meta_underlined");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "hint_underlined"), "set_hint_underline", "is_hint_underlined");
 
@@ -8338,6 +8372,18 @@ void RichTextLabel::menu_option(int p_option) {
 			select_all();
 		} break;
 	}
+}
+
+void RichTextLabel::set_bbcode_mapping(const Ref<BBCodeMapping> &p_mapping) {
+	if (p_mapping == bbcode_mapping) {
+		return;
+	}
+
+	bbcode_mapping = p_mapping;
+}
+
+Ref<BBCodeMapping> RichTextLabel::get_bbcode_mapping() const {
+	return bbcode_mapping;
 }
 
 Ref<RichTextEffect> RichTextLabel::_get_custom_effect_by_code(String p_bbcode_identifier) {
