@@ -35,7 +35,7 @@
 #include "scene/property_list_helper.h"
 
 class Button;
-class HBoxContainer;
+class BoxContainer;
 class Popup;
 
 class TabContainer : public Container {
@@ -45,11 +45,13 @@ public:
 	enum TabPosition {
 		POSITION_TOP,
 		POSITION_BOTTOM,
+		POSITION_LEFT,
+		POSITION_RIGHT,
 		POSITION_MAX,
 	};
 
 private:
-	HBoxContainer *internal_container = nullptr;
+	BoxContainer *internal_container = nullptr;
 	TabBar *tab_bar = nullptr;
 	Button *popup_button = nullptr;
 
@@ -92,7 +94,12 @@ private:
 		Ref<Texture2D> increment_hl_icon;
 		Ref<Texture2D> decrement_icon;
 		Ref<Texture2D> decrement_hl_icon;
+		Ref<Texture2D> increment_vertical_icon;
+		Ref<Texture2D> increment_vertical_hl_icon;
+		Ref<Texture2D> decrement_vertical_icon;
+		Ref<Texture2D> decrement_vertical_hl_icon;
 		Ref<Texture2D> drop_mark_icon;
+		Ref<Texture2D> vertical_drop_mark_icon;
 		Color drop_mark_color;
 
 		Color font_selected_color;
@@ -126,12 +133,14 @@ private:
 	HashMap<Node *, RID> tab_panels;
 
 	int _get_tab_height() const;
+	int _get_tab_width() const;
 	Control *_as_tab_control(Node *p_child) const;
 	Vector<Control *> _get_tab_controls() const;
 	void _on_theme_changed();
 	void _repaint_call_deferred();
 	void _repaint();
 	void _repaint_internal();
+	void _on_tab_header_size_changed();
 	void _refresh_tab_indices();
 	void _refresh_tab_names();
 	void _update_margins();
@@ -151,6 +160,8 @@ private:
 
 	void _popup_button_hovered(bool p_hover);
 	void _popup_button_pressed();
+	void _ensure_popup_button_parent();
+	void _update_vertical_popup_button_layout();
 
 protected:
 	bool _set(const StringName &p_name, const Variant &p_value) { return property_helper.property_set_value(p_name, p_value); }
@@ -170,7 +181,7 @@ protected:
 public:
 	virtual bool accessibility_override_tree_hierarchy() const override { return true; }
 
-	HBoxContainer *get_internal_container() { return internal_container; }
+	Container *get_internal_container();
 	TabBar *get_tab_bar() const;
 
 	int get_tab_idx_at_point(const Point2 &p_point) const;
