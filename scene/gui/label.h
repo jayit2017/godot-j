@@ -101,6 +101,7 @@ private:
 	void _update_visible() const;
 	void _shape() const;
 	void _invalidate();
+	void _fit_to_content_width();
 	void _maximum_size_changed();
 
 protected:
