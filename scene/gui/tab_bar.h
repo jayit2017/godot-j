@@ -191,6 +191,7 @@ private:
 
 	void _update_hover();
 	void _update_cache(bool p_update_hover = true);
+	void _fit_to_content_width();
 	void _hover_switch_timeout();
 
 	void _on_mouse_exited();
