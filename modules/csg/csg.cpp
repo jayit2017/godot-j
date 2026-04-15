@@ -32,7 +32,7 @@
 
 // CSGBrush
 
-void CSGBrush::build_from_faces(const Vector<Vector3> &p_vertices, const Vector<Vector2> &p_uvs, const Vector<bool> &p_smooth, const Vector<Ref<Material>> &p_materials, const Vector<bool> &p_flip_faces) {
+void CSGBrush::build_from_faces(const Vector<Vector3> &p_vertices, const Vector<Vector2> &p_uvs, const Vector<int> &p_smooth, const Vector<Ref<Material>> &p_materials, const Vector<bool> &p_flip_faces) {
 	faces.clear();
 
 	int vc = p_vertices.size();
@@ -43,7 +43,7 @@ void CSGBrush::build_from_faces(const Vector<Vector3> &p_vertices, const Vector<
 	int uvc = p_uvs.size();
 	const Vector2 *ruv = p_uvs.ptr();
 	int sc = p_smooth.size();
-	const bool *rs = p_smooth.ptr();
+	const int *rs = p_smooth.ptr();
 	int mc = p_materials.size();
 	const Ref<Material> *rm = p_materials.ptr();
 	int ic = p_flip_faces.size();
@@ -68,7 +68,7 @@ void CSGBrush::build_from_faces(const Vector<Vector3> &p_vertices, const Vector<
 		if (sc == vc / 3) {
 			f.smooth = rs[i];
 		} else {
-			f.smooth = false;
+			f.smooth = 0;
 		}
 
 		if (ic == vc / 3) {
@@ -114,4 +114,42 @@ void CSGBrush::copy_from(const CSGBrush &p_brush, const Transform3D &p_xform) {
 	}
 
 	_regen_face_aabbs();
+}
+
+void CSGBrush::add_ngons(const Vector<int> &p_ngons) {
+	if (p_ngons.size() > faces.size()) {
+		ERR_PRINT("Wrong number of elements in p_ngons");
+		return;
+	}
+	ngons = p_ngons;
+	for (int i = 0; i < ngons.size(); i++) {
+		if (ngons[i] > num_ngons) {
+			num_ngons++;
+		}
+	}
+
+	if (ngons.size() > 0) {
+		num_ngons++;
+	}
+}
+
+Vector<int> CSGBrush::get_ngon_faces(int p_ngon) {
+	Vector<int> ret;
+
+	if (p_ngon >= num_ngons) {
+		ERR_PRINT("Invalid ngon id");
+		return ret;
+	}
+
+	if (num_ngons == 0) {
+		ERR_PRINT("Ngons not set in CSGBrush");
+		return ret;
+	}
+
+	for (int i = 0; i < ngons.size(); i++) {
+		if (ngons[i] == p_ngon) {
+			ret.push_back(i);
+		}
+	}
+	return ret;
 }
