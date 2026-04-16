@@ -1015,6 +1015,20 @@ Size2 Label::get_minimum_size() const {
 	}
 }
 
+Size2 Label::get_desired_size() const {
+	Size2 combined_max = get_combined_maximum_size();
+	if (combined_max.width < 0) {
+		return Size2();
+	}
+
+	_ensure_shaped();
+	Size2 min_style = theme_cache.normal_style->get_minimum_size();
+	int content_width = int(minsize.width + min_style.width);
+	int desired = MIN(content_width, int(combined_max.width));
+
+	return Size2(desired, 0);
+}
+
 #ifndef DISABLE_DEPRECATED
 bool Label::_set(const StringName &p_name, const Variant &p_value) {
 	if (p_name == SNAME("valign")) {
@@ -1141,19 +1155,16 @@ void Label::_fit_to_content_width() {
 	if (!is_inside_tree()) {
 		return;
 	}
-	Size2 combined_max = get_combined_maximum_size();
-	if (combined_max.width < 0) {
+
+	update_desired_size();
+	Size2 desired = get_cached_desired_size();
+	if (desired.width <= 0) {
 		return;
 	}
 
-	_ensure_shaped();
-	Size2 min_style = theme_cache.normal_style->get_minimum_size();
-	int content_width = int(minsize.width + min_style.width);
-	int desired = MIN(content_width, int(combined_max.width));
-
 	Size2 current_size = get_size();
-	if (int(current_size.width) != desired) {
-		set_size(Size2(desired, current_size.height));
+	if (!Math::is_equal_approx(current_size.width, desired.width)) {
+		set_size(Size2(desired.width, current_size.height));
 	}
 }
 

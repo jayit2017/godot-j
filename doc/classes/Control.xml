@@ -1278,6 +1278,11 @@
 		</member>
 	</members>
 	<signals>
+		<signal name="desired_size_changed">
+			<description>
+				Emitted when the node's desired size changes.
+			</description>
+		</signal>
 		<signal name="focus_entered">
 			<description>
 				Emitted when the node gains focus.

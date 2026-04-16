@@ -1328,12 +1328,29 @@ void TabBar::_update_cache(bool p_update_hover) {
 }
 
 void TabBar::_fit_to_content_width() {
-	if (!clip_tabs || !is_inside_tree() || tabs.is_empty()) {
+	if (!is_inside_tree()) {
 		return;
+	}
+
+	update_desired_size();
+	Size2 desired = get_cached_desired_size();
+	if (desired.width <= 0) {
+		return;
+	}
+
+	Size2 current_size = get_size();
+	if (!Math::is_equal_approx(current_size.width, desired.width)) {
+		set_size(Size2(desired.width, current_size.height));
+	}
+}
+
+Size2 TabBar::get_desired_size() const {
+	if (!clip_tabs || tabs.is_empty()) {
+		return Size2();
 	}
 	Size2 combined_max = get_combined_maximum_size();
 	if (combined_max.width < 0) {
-		return;
+		return Size2();
 	}
 
 	int buttons_size = tabs.size() > 1 ? theme_cache.decrement_icon->get_width() + theme_cache.increment_icon->get_width() : 0;
@@ -1386,10 +1403,7 @@ void TabBar::_fit_to_content_width() {
 	int desired = (offset > 0 || overflowed) ? w + buttons_size : w;
 	desired = MIN(desired, limit);
 
-	Size2 current_size = get_size();
-	if (int(current_size.width) != desired) {
-		set_size(Size2(desired, current_size.height));
-	}
+	return Size2(desired, 0);
 }
 
 void TabBar::_hover_switch_timeout() {
