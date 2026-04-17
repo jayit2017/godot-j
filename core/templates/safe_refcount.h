@@ -177,6 +177,26 @@ public:
 	}
 };
 
+template <typename T>
+class SafePointer {
+	std::atomic<T *> pointer;
+
+	static_assert(std::atomic<T *>::is_always_lock_free);
+
+public:
+	_ALWAYS_INLINE_ T *get() const {
+		return pointer.load(std::memory_order_acquire);
+	}
+
+	_ALWAYS_INLINE_ void set(T *p_pointer) {
+		pointer.store(p_pointer, std::memory_order_release);
+	}
+
+	_ALWAYS_INLINE_ explicit SafePointer(T *p_pointer = nullptr) {
+		set(p_pointer);
+	}
+};
+
 class SafeRefCount {
 	SafeNumeric<uint32_t> count;
 
