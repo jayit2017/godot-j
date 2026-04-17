@@ -229,7 +229,7 @@
 			<param index="1" name="prev_offset" type="Vector2" />
 			<param index="2" name="offset" type="Vector2" />
 			<description>
-				Sets the UVs of [param faces] of the CSGBrush using [param p_offset].
+				Sets the UVs of [param faces] of the CSGBrush using [param offset].
 				[param faces]: Must be a [PackedInt32Array] containing valid indices of faces in the CSGBrush.
 				Usage:
 				[codeblocks]
@@ -252,7 +252,7 @@
 			<param index="1" name="prev_scale" type="Vector2" />
 			<param index="2" name="scale" type="Vector2" />
 			<description>
-				Sets the UVs of [param faces] of the CSGBrush using [param p_scale].
+				Sets the UVs of [param faces] of the CSGBrush using [param scale].
 				[param faces]: Must be a [PackedInt32Array] containing valid indices of faces in the CSGBrush.
 				Usage:
 				[codeblocks]
@@ -268,7 +268,7 @@
 				SetUvScale(faces, currScale, Vector2(currScale.x * 2.0f, currScale.y * 2.0f));
 				[/csharp]
 				[/codeblocks]
-				[b]Note:[/b] Both components of [param p_scale] must be non-zero.
+				[b]Note:[/b] Both components of [param scale] must be non-zero.
 			</description>
 		</method>
 		<method name="set_vertex_position">
