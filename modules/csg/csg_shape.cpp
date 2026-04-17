@@ -1381,7 +1381,7 @@ Vector2 CSGShape3D::get_uv_scale(int p_face) {
 	return largest;
 }
 
-void CSGShape3D::rotate_uv(const Vector<int> &p_faces, const float p_angle) {
+void CSGShape3D::rotate_uv(const Vector<int> &p_faces, float p_angle) {
 	CSGBrush *n = _get_brush();
 	ERR_FAIL_NULL_MSG(n, "Cannot get CSGBrush.");
 

@@ -144,7 +144,7 @@ public:
 	Vector2 get_uv_offsets(int p_face);
 	void set_uv_scale(const Vector<int> &p_faces, const Vector2 &p_prev_scale, const Vector2 &p_scale);
 	Vector2 get_uv_scale(int p_face);
-	void rotate_uv(const Vector<int> &p_faces, const float p_angle);
+	void rotate_uv(const Vector<int> &p_faces, float p_angle);
 	void flip_x(const Vector<int> &p_faces);
 	void flip_y(const Vector<int> &p_faces);
 	void calculate_cube_map(const Vector<int> &p_faces);

@@ -227,7 +227,7 @@
 			<return type="void" />
 			<param index="0" name="faces" type="PackedInt32Array" />
 			<param index="1" name="prev_offset" type="Vector2" />
-			<param index="2" name="p_offset" type="Vector2" />
+			<param index="2" name="offset" type="Vector2" />
 			<description>
 				Sets the UVs of [param faces] of the CSGBrush using [param p_offset].
 				[param faces]: Must be a [PackedInt32Array] containing valid indices of faces in the CSGBrush.
@@ -250,7 +250,7 @@
 			<return type="void" />
 			<param index="0" name="faces" type="PackedInt32Array" />
 			<param index="1" name="prev_scale" type="Vector2" />
-			<param index="2" name="p_scale" type="Vector2" />
+			<param index="2" name="scale" type="Vector2" />
 			<description>
 				Sets the UVs of [param faces] of the CSGBrush using [param p_scale].
 				[param faces]: Must be a [PackedInt32Array] containing valid indices of faces in the CSGBrush.
