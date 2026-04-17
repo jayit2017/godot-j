@@ -232,11 +232,18 @@
 				Sets the UVs of [param faces] of the CSGBrush using [param p_offset].
 				[param faces]: Must be a [PackedInt32Array] containing valid indices of faces in the CSGBrush.
 				Usage:
+				[codeblocks]
 				[gdscript]
 				# Offset the first and second faces of CSGBrush.
 				var faces = PackedInt32Array([0, 1])
 				set_uv_offsets(faces, get_uv_offsets(faces), Vector2(1.0, 1.0))
 				[/gdscript]
+				[csharp]
+				// Offset the first and second faces of CSGBrush.
+				var faces = new PackedInt32Array([0, 1]);
+				SetUvOffsets(faces, GetUvOffsets(faces), Vector2(1.0f, 1.0f));
+				[/csharp]
+				[/codeblocks]
 			</description>
 		</method>
 		<method name="set_uv_scale">
@@ -248,12 +255,19 @@
 				Sets the UVs of [param faces] of the CSGBrush using [param p_scale].
 				[param faces]: Must be a [PackedInt32Array] containing valid indices of faces in the CSGBrush.
 				Usage:
+				[codeblocks]
 				[gdscript]
 				# Scale the first and second faces of CSGBrush.
 				var faces = PackedInt32Array([0, 1])
 				var curr_scale = get_uv_scale(faces[0])
 				set_uv_scale(faces, curr_scale, Vector2(curr_scale.x * 2.0, curr_scale.y * 2.0))
 				[/gdscript]
+				[csharp]
+				var faces = new PackedInt32Array([0, 1]);
+				var currScale = GetUvScale(faces[0]);
+				SetUvScale(faces, currScale, Vector2(currScale.x * 2.0f, currScale.y * 2.0f));
+				[/csharp]
+				[/codeblocks]
 				[b]Note:[/b] Both components of [param p_scale] must be non-zero.
 			</description>
 		</method>
