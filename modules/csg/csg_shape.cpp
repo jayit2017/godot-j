@@ -1443,15 +1443,16 @@ void CSGShape3D::calculate_cube_map(const Vector<int> &p_faces, const Vector3 &u
 	// Simple cube map unwrapping. Calculates the normal of each face and aligns them with one of three axes.
 	CSGBrush *n = _get_brush();
 	ERR_FAIL_NULL_MSG(n, "Cannot get CSGBrush.");
-	if (uv_scale.x == 0.0) {
+	Vector3 p_scale = uv_scale;
+	if (p_scale.x == 0.0) {
 		// Continue working.
-		uv_scale.x = 1.0;
+		p_scale.x = 1.0;
 	}
-	if (uv_scale.y == 0.0) {
-		uv_scale.y = 1.0;
+	if (p_scale.y == 0.0) {
+		p_scale.y = 1.0;
 	}
-	if (uv_scale.z == 0.0) {
-		uv_scale.z = 1.0;
+	if (p_scale.z == 0.0) {
+		p_scale.z = 1.0;
 	}
 
 	if (n->faces.is_empty()) {
@@ -1474,22 +1475,22 @@ void CSGShape3D::calculate_cube_map(const Vector<int> &p_faces, const Vector3 &u
 
 		if (nor.x > nor.y && nor.x > nor.z) {
 			// Direction X, ZY.
-			float mir_x = ang.normal.x < 0.0 ? -uv_scale.z : uv_scale.z;
-			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(mir_x * v1.z, v1.y * uv_scale.y));
-			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(mir_x * v2.z, v2.y * uv_scale.y));
-			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(mir_x * v3.z, v3.y * uv_scale.y));
+			float mir_x = ang.normal.x < 0.0 ? -p_scale.z : p_scale.z;
+			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(mir_x * v1.z, v1.y * p_scale.y));
+			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(mir_x * v2.z, v2.y * p_scale.y));
+			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(mir_x * v3.z, v3.y * p_scale.y));
 		} else if (nor.y > nor.z) {
 			// Direction Y, XZ.
-			float mir_x = ang.normal.y < 0.0 ? -uv_scale.x : uv_scale.x;
-			n->faces.write[p].uvs[0] = Vector2(mir_x * v1.x, v1.z * uv_scale.z);
-			n->faces.write[p].uvs[1] = Vector2(mir_x * v2.x, v2.z * uv_scale.z);
-			n->faces.write[p].uvs[2] = Vector2(mir_x * v3.x, v3.z * uv_scale.z);
+			float mir_x = ang.normal.y < 0.0 ? -p_scale.x : p_scale.x;
+			n->faces.write[p].uvs[0] = Vector2(mir_x * v1.x, v1.z * p_scale.z);
+			n->faces.write[p].uvs[1] = Vector2(mir_x * v2.x, v2.z * p_scale.z);
+			n->faces.write[p].uvs[2] = Vector2(mir_x * v3.x, v3.z * p_scale.z);
 		} else {
 			// Direction Z, XY.
-			float mir_x = ang.normal.z < 0.0 ? uv_scale.x : -uv_scale.x;
-			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(mir_x * v1.x, v1.y * uv_scale.y));
-			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(mir_x * v2.x, v2.y * uv_scale.y));
-			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(mir_x * v3.x, v3.y * uv_scale.y));
+			float mir_x = ang.normal.z < 0.0 ? p_scale.x : -p_scale.x;
+			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(mir_x * v1.x, v1.y * p_scale.y));
+			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(mir_x * v2.x, v2.y * p_scale.y));
+			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(mir_x * v3.x, v3.y * p_scale.y));
 		}
 	}
 	_make_painted(true);
@@ -1499,15 +1500,16 @@ void CSGShape3D::calculate_cylinder_map(const Vector<int> &p_faces, const Vector
 	// Simple cylinder unwrapping.
 	CSGBrush *n = _get_brush();
 	ERR_FAIL_NULL_MSG(n, "Cannot get CSGBrush.");
-	if (uv_scale.x == 0.0) {
+	Vector3 p_scale = uv_scale;
+	if (p_scale.x == 0.0) {
 		// Continue working.
-		uv_scale.x = uv_scale.z == 0.0 ? 1.0 : uv_scale.z;
+		p_scale.x = p_scale.z == 0.0 ? 1.0 : p_scale.z;
 	}
-	if (uv_scale.y == 0.0) {
-		uv_scale.y = 1.0;
+	if (p_scale.y == 0.0) {
+		p_scale.y = 1.0;
 	}
-	if (uv_scale.z == 0.0) {
-		uv_scale.z = uv_scale.x == 0.0 ? 1.0 : uv_scale.x;
+	if (p_scale.z == 0.0) {
+		p_scale.z = p_scale.x == 0.0 ? 1.0 : p_scale.x;
 	}
 
 	if (n->faces.is_empty()) {
@@ -1529,18 +1531,18 @@ void CSGShape3D::calculate_cylinder_map(const Vector<int> &p_faces, const Vector
 		Vector3 start_vec = Vector3(1.0, 0.0, 0.0);
 		if (Math::abs(ang.normal.y) > 0.6) {
 			// Top and bottom faces.
-			float mir_x = ang.normal.x < 0.0 ? -uv_scale.x : uv_scale.x;
-			n->faces.write[p].uvs[0] = Vector2(mir_x * v1.x, v1.z * uv_scale.z);
-			n->faces.write[p].uvs[1] = Vector2(mir_x * v2.x, v2.z * uv_scale.z);
-			n->faces.write[p].uvs[2] = Vector2(mir_x * v3.x, v3.z * uv_scale.z);
+			float mir_x = ang.normal.x < 0.0 ? -p_scale.x : p_scale.x;
+			n->faces.write[p].uvs[0] = Vector2(mir_x * v1.x, v1.z * p_scale.z);
+			n->faces.write[p].uvs[1] = Vector2(mir_x * v2.x, v2.z * p_scale.z);
+			n->faces.write[p].uvs[2] = Vector2(mir_x * v3.x, v3.z * p_scale.z);
 		} else {
-			float shift_x = ang.normal.z < 0.0 ? -uv_scale.x : uv_scale.x;
+			float shift_x = ang.normal.z < 0.0 ? -p_scale.x : p_scale.x;
 			Vector3 t_ang_1 = Vector3(v1.x, 0.0, v1.z).normalized();
 			Vector3 t_ang_2 = Vector3(v2.x, 0.0, v2.z).normalized();
 			Vector3 t_ang_3 = Vector3(v3.x, 0.0, v3.z).normalized();
-			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_1), v1.y * uv_scale.y));
-			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_2), v2.y * uv_scale.y));
-			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_3), v3.y * uv_scale.y));
+			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_1), v1.y * p_scale.y));
+			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_2), v2.y * p_scale.y));
+			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_3), v3.y * p_scale.y));
 		}
 	}
 	_make_painted(true);
