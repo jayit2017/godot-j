@@ -217,7 +217,7 @@ CSGShapeEditor::CSGShapeEditor() {
 
 	rebuild_csg = memnew(Button);
 	rebuild_csg->hide();
-	rebuild_csg->set_text(TTR("REBUILD"));
+	rebuild_csg->set_text(TTR("Rebuild"));
 	rebuild_csg->set_flat(false);
 	Node3DEditor::get_singleton()->add_control_to_menu_panel(rebuild_csg);
 	rebuild_csg->connect(SceneStringName(pressed), callable_mp(this, &CSGShapeEditor::_rebuild_brush));

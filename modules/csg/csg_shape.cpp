@@ -523,9 +523,12 @@ CSGBrush *CSGShape3D::_get_brush() {
 		manifold::OpType current_op = ManifoldOperation::convert_csg_op(get_operation());
 		std::vector<manifold::Manifold> manifolds;
 		manifolds.push_back(root_manifold);
+
 		Vector<CSGShape3D *> children;
 		get_csg_children_recursive(children);
+
 		Transform3D afinv = get_global_transform().affine_inverse();
+
 		for (int i = 0; i < children.size(); i++) {
 			CSGShape3D *child = children[i];
 			CSGBrush *child_brush = child->_get_brush();
@@ -1103,7 +1106,10 @@ void CSGShape3D::get_csg_children_recursive(Vector<CSGShape3D *> &p_nodes) {
 }
 
 void CSGShape3D::rebuild_brush() {
-	_make_dirty();
+	// Now rebuild_brush() checks for is_inside_tree().
+	if (is_inside_tree()) {
+		_make_dirty();
+	}
 }
 
 void CSGShape3D::brush_modified() {
@@ -1171,11 +1177,7 @@ Dictionary CSGShape3D::get_csg_brush() {
 }
 
 void CSGShape3D::set_csg_brush(const Dictionary &p_brush_data) {
-	if (!p_brush_data.has("painted")) {
-		// Rebuild brush.
-		ERR_PRINT("Node doesn't have a valid _csg_brush Dictionary");
-		return;
-	}
+	ERR_FAIL_COND_MSG(!p_brush_data.has("painted"), "Node doesn't have a valid _csg_brush Dictionary.");
 
 	if (!p_brush_data["painted"]) {
 		// Brush has not been modified or is root shape. Rebuild brush.
@@ -1243,12 +1245,23 @@ void CSGShape3D::set_csg_brush(const Dictionary &p_brush_data) {
 		memdelete(brush);
 	}
 
+	AABB aabb;
+	if (n && !n->faces.is_empty()) {
+		aabb.position = n->faces[0].vertices[0];
+		for (const CSGBrush::Face &face : n->faces) {
+			for (int i = 0; i < 3; ++i) {
+				aabb.expand_to(face.vertices[i]);
+			}
+		}
+	}
+	node_aabb = aabb;
 	brush = n;
-
 	dirty = false;
+	// _get_brush never gets to this part so call it here to try to prevent a warning.
+	update_configuration_warnings();
 }
 
-void CSGShape3D::set_uv_offsets(const Vector<int> &p_faces, const Vector2 &prev_offset, const Vector2 &p_offset) {
+void CSGShape3D::set_uv_offsets(const Vector<int> &p_faces, const Vector2 &p_prev_offset, const Vector2 &p_offset) {
 	// Use the offset obtained from `get_uv_offsets` when selecting faces.
 	CSGBrush *n = _get_brush();
 	ERR_FAIL_NULL_MSG(n, "Cannot get CSGBrush.");
@@ -1261,7 +1274,7 @@ void CSGShape3D::set_uv_offsets(const Vector<int> &p_faces, const Vector2 &prev_
 		int p = p_faces[i];
 		ERR_FAIL_INDEX(p, n->faces.size());
 		for (int j = 0; j < 3; j++) {
-			n->faces.write[p].uvs[j] = n->faces[p].uvs[j] + p_offset - prev_offset;
+			n->faces.write[p].uvs[j] = n->faces[p].uvs[j] + p_offset - p_prev_offset;
 		}
 	}
 	_make_painted(true);
@@ -1299,7 +1312,7 @@ Vector2 CSGShape3D::get_uv_offsets(int p_face) {
 	return smallest;
 }
 
-void CSGShape3D::set_uv_scale(const Vector<int> &p_faces, const Vector2 &prev_scale, const Vector2 &p_scale) {
+void CSGShape3D::set_uv_scale(const Vector<int> &p_faces, const Vector2 &p_prev_scale, const Vector2 &p_scale) {
 	CSGBrush *n = _get_brush();
 	ERR_FAIL_NULL_MSG(n, "Cannot get CSGBrush.");
 
@@ -1313,7 +1326,7 @@ void CSGShape3D::set_uv_scale(const Vector<int> &p_faces, const Vector2 &prev_sc
 		return;
 	}
 
-	if (prev_scale.x == 0.0 || prev_scale.y == 0.0) {
+	if (p_prev_scale.x == 0.0 || p_prev_scale.y == 0.0) {
 		// We fix this mess.
 		ERR_PRINT("Scale is ZERO, rebuilding shape.");
 		_make_dirty();
@@ -1321,7 +1334,7 @@ void CSGShape3D::set_uv_scale(const Vector<int> &p_faces, const Vector2 &prev_sc
 	}
 
 	Vector2 offset = get_uv_offsets(p_faces[0]);
-	Vector2 n_scale = p_scale / prev_scale;
+	Vector2 n_scale = p_scale / p_prev_scale;
 
 	for (int i = 0; i < p_faces.size(); i++) {
 		int p = p_faces[i];
@@ -1368,7 +1381,7 @@ Vector2 CSGShape3D::get_uv_scale(int p_face) {
 	return largest;
 }
 
-void CSGShape3D::rotate_uv(const Vector<int> &p_faces, const float angle) {
+void CSGShape3D::rotate_uv(const Vector<int> &p_faces, const float p_angle) {
 	CSGBrush *n = _get_brush();
 	ERR_FAIL_NULL_MSG(n, "Cannot get CSGBrush.");
 
@@ -1376,7 +1389,7 @@ void CSGShape3D::rotate_uv(const Vector<int> &p_faces, const float angle) {
 		return;
 	}
 
-	Transform2D p_rotation = Transform2D(angle, Vector2(0.0, 0.0));
+	Transform2D p_rotation = Transform2D(p_angle, Vector2(0.0, 0.0));
 	for (int i = 0; i < p_faces.size(); i++) {
 		int p = p_faces[i];
 		ERR_FAIL_INDEX(p, n->faces.size());
@@ -1643,7 +1656,7 @@ Ref<Material> CSGShape3D::get_face_material(int p_face) {
 	return n->materials[mat];
 }
 
-bool CSGShape3D::resize_brush(const Vector3 &prev_size, const Vector3 &p_size) {
+bool CSGShape3D::resize_brush(const Vector3 &p_prev_size, const Vector3 &p_size) {
 	if (!is_inside_tree()) {
 		return true;
 	}
@@ -1657,18 +1670,17 @@ bool CSGShape3D::resize_brush(const Vector3 &prev_size, const Vector3 &p_size) {
 		return false;
 	}
 
-	if (prev_size.x == 0.0 || prev_size.y == 0.0 || prev_size.z == 0.0) {
-		ERR_PRINT("size can NEVER be ZERO!");
+	if (p_prev_size.x == 0.0 || p_prev_size.y == 0.0 || p_prev_size.z == 0.0) {
+		ERR_PRINT("size can should be non-zero!");
 		_make_dirty();
 		return false;
 	}
 
 	if (p_size.x == 0.0 || p_size.y == 0.0 || p_size.z == 0.0) {
-		ERR_PRINT("size can NEVER be ZERO");
-		return false;
+		ERR_FAIL_V_MSG(false, "Size should be non-zero.");
 	}
 
-	Vector3 n_size = p_size / prev_size;
+	Vector3 n_size = p_size / p_prev_size;
 
 	for (int i = 0; i < n->faces.size(); i++) {
 		for (int j = 0; j < 3; j++) {
@@ -1722,7 +1734,7 @@ void CSGShape3D::resize_brush_rework() {
 	node_aabb = aabb;
 }
 
-void CSGShape3D::set_csg_invert(bool inv_val) {
+void CSGShape3D::set_csg_invert(bool p_inv_val) {
 	CSGBrush *n = _get_brush();
 	ERR_FAIL_NULL_MSG(n, "Cannot get CSGBrush.");
 
@@ -1731,7 +1743,7 @@ void CSGShape3D::set_csg_invert(bool inv_val) {
 	}
 
 	for (int i = 0; i < n->faces.size(); i++) {
-		n->faces.write[i].invert = inv_val;
+		n->faces.write[i].invert = p_inv_val;
 	}
 	_make_painted();
 }
@@ -1780,7 +1792,7 @@ Vector<Vector3> CSGShape3D::get_vertices() {
 	return vertices;
 }
 
-void CSGShape3D::set_vertex_position(const Vector3 &curr_pos, const Vector3 &p_pos) {
+void CSGShape3D::set_vertex_position(const Vector3 &p_curr_pos, const Vector3 &p_pos) {
 	CSGBrush *n = _get_brush();
 	ERR_FAIL_NULL_MSG(n, "Cannot get CSGBrush.");
 
@@ -1790,7 +1802,7 @@ void CSGShape3D::set_vertex_position(const Vector3 &curr_pos, const Vector3 &p_p
 
 	for (int i = 0; i < n->faces.size(); i++) {
 		for (int j = 0; j < 3; j++) {
-			if (n->faces[i].vertices[j].is_equal_approx(curr_pos)) {
+			if (n->faces[i].vertices[j].is_equal_approx(p_curr_pos)) {
 				n->faces.write[i].vertices[j] = p_pos;
 			}
 		}
@@ -1814,10 +1826,7 @@ Vector<Vector3> CSGShape3D::get_selected_faces(const Vector<int> &p_faces) {
 
 	for (int i = 0; i < p_faces.size(); i++) {
 		int p = p_faces[i];
-		if (p > n->faces.size() || p < 0) {
-			ERR_PRINT("Invalid face in p_faces");
-			continue;
-		}
+		ERR_CONTINUE_MSG(p > n->faces.size() || p < 0, "Invalid face in p_faces.");
 		for (int j = 0; j < 3; j++) {
 			ret.push_back(n->faces[p].vertices[j]);
 		}
@@ -1857,10 +1866,7 @@ Vector<int> CSGShape3D::get_faces_from_ngon(int p_ngon) {
 		return ret;
 	}
 
-	if (n->ngons.is_empty() || n->num_ngons < 1) {
-		ERR_PRINT("CSGBrush has no ngons!");
-		return ret;
-	}
+	ERR_FAIL_COND_V_MSG(n->ngons.is_empty() || n->num_ngons < 1, ret, "CSGBrush has no ngons!");
 
 	ret = n->get_ngon_faces(p_ngon);
 	return ret;
@@ -1875,20 +1881,9 @@ TypedArray<Vector<Vector3>> CSGShape3D::get_csg_ngon_colliders() {
 		return ret;
 	}
 
-	if (n->ngons.is_empty() || n->num_ngons < 1) {
-		ERR_PRINT("CSGBrush has no ngons");
-		return ret;
-	}
-
-	if (n->faces.is_empty()) {
-		ERR_PRINT("CSGBrush has no faces!");
-		return ret;
-	}
-
-	if (n->num_ngons < 0) {
-		ERR_PRINT("num_ngons is less than 0");
-		return ret;
-	}
+	ERR_FAIL_COND_V_MSG(n->ngons.is_empty() || n->num_ngons < 1, ret, "CSGBrush has no ngons");
+	ERR_FAIL_COND_V_MSG(n->faces.is_empty(), ret, "CSGBrush has no faces!");
+	ERR_FAIL_COND_V_MSG(n->num_ngons < 0, ret, "num_ngons is less than 0.");
 
 	for (int i = 0; i < n->num_ngons; i++) {
 		Vector<int> curr_ngon = n->get_ngon_faces(i);
@@ -1990,9 +1985,9 @@ void CSGShape3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("brush_modified"), &CSGShape3D::brush_modified);
 	ClassDB::bind_method(D_METHOD("set_csg_brush", "csg_brush"), &CSGShape3D::set_csg_brush);
 	ClassDB::bind_method(D_METHOD("get_csg_brush"), &CSGShape3D::get_csg_brush);
-	ClassDB::bind_method(D_METHOD("set_uv_offsets", "faces", "prev_offset", "p_offset"), &CSGShape3D::set_uv_offsets);
+	ClassDB::bind_method(D_METHOD("set_uv_offsets", "faces", "prev_offset", "offset"), &CSGShape3D::set_uv_offsets);
 	ClassDB::bind_method(D_METHOD("get_uv_offsets", "face"), &CSGShape3D::get_uv_offsets);
-	ClassDB::bind_method(D_METHOD("set_uv_scale", "faces", "prev_scale", "p_scale"), &CSGShape3D::set_uv_scale);
+	ClassDB::bind_method(D_METHOD("set_uv_scale", "faces", "prev_scale", "scale"), &CSGShape3D::set_uv_scale);
 	ClassDB::bind_method(D_METHOD("get_uv_scale", "face"), &CSGShape3D::get_uv_scale);
 	ClassDB::bind_method(D_METHOD("rotate_uv", "faces", "angle"), &CSGShape3D::rotate_uv);
 	ClassDB::bind_method(D_METHOD("flip_x", "faces"), &CSGShape3D::flip_x);
@@ -2009,7 +2004,7 @@ void CSGShape3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_selected_faces", "faces"), &CSGShape3D::get_selected_faces);
 	ClassDB::bind_method(D_METHOD("get_csg_num_faces"), &CSGShape3D::get_csg_num_faces);
 	ClassDB::bind_method(D_METHOD("get_all_csg_faces"), &CSGShape3D::get_all_csg_faces);
-	ClassDB::bind_method(D_METHOD("get_faces_from_ngon", "p_ngon"), &CSGShape3D::get_faces_from_ngon);
+	ClassDB::bind_method(D_METHOD("get_faces_from_ngon", "ngon"), &CSGShape3D::get_faces_from_ngon);
 	ClassDB::bind_method(D_METHOD("get_csg_ngon_colliders"), &CSGShape3D::get_csg_ngon_colliders);
 
 	ClassDB::bind_method(D_METHOD("get_meshes"), &CSGShape3D::get_meshes);
@@ -2067,7 +2062,7 @@ CSGCombiner3D::CSGCombiner3D() {
 
 /////////////////////
 
-CSGBrush *CSGPrimitive3D::_create_brush_from_arrays(const Vector<Vector3> &p_vertices, const Vector<Vector2> &p_uv, const Vector<int> &p_smooth, const Vector<Ref<Material>> &p_materials, const Vector<int> &ngons) {
+CSGBrush *CSGPrimitive3D::_create_brush_from_arrays(const Vector<Vector3> &p_vertices, const Vector<Vector2> &p_uv, const Vector<int> &p_smooth, const Vector<Ref<Material>> &p_materials, const Vector<int> &p_ngons) {
 	CSGBrush *new_brush = memnew(CSGBrush);
 
 	Vector<bool> invert;
@@ -2080,7 +2075,7 @@ CSGBrush *CSGPrimitive3D::_create_brush_from_arrays(const Vector<Vector3> &p_ver
 		}
 	}
 	new_brush->build_from_faces(p_vertices, p_uv, p_smooth, p_materials, invert);
-	new_brush->add_ngons(ngons);
+	new_brush->add_ngons(p_ngons);
 
 	return new_brush;
 }
@@ -2532,9 +2527,7 @@ float CSGSphere3D::get_radius() const {
 
 void CSGSphere3D::set_radial_segments(const int p_radial_segments) {
 	radial_segments = p_radial_segments > 4 ? p_radial_segments : 4;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -2544,9 +2537,7 @@ int CSGSphere3D::get_radial_segments() const {
 
 void CSGSphere3D::set_rings(const int p_rings) {
 	rings = p_rings > 1 ? p_rings : 1;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -2980,9 +2971,7 @@ int CSGCylinder3D::get_sides() const {
 
 void CSGCylinder3D::set_cone(const bool p_cone) {
 	cone = p_cone;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -3217,10 +3206,8 @@ float CSGTorus3D::get_outer_radius() const {
 
 void CSGTorus3D::set_sides(const int p_sides) {
 	ERR_FAIL_COND(p_sides < 3);
-	if (is_inside_tree()) {
-		sides = p_sides;
-		rebuild_brush();
-	}
+	sides = p_sides;
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -3230,10 +3217,8 @@ int CSGTorus3D::get_sides() const {
 
 void CSGTorus3D::set_ring_sides(const int p_ring_sides) {
 	ERR_FAIL_COND(p_ring_sides < 3);
-	if (is_inside_tree()) {
-		ring_sides = p_ring_sides;
-		rebuild_brush();
-	}
+	ring_sides = p_ring_sides;
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -3770,9 +3755,7 @@ void CSGPolygon3D::_bind_methods() {
 
 void CSGPolygon3D::set_polygon(const Vector<Vector2> &p_polygon) {
 	polygon = p_polygon;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -3782,9 +3765,7 @@ Vector<Vector2> CSGPolygon3D::get_polygon() const {
 
 void CSGPolygon3D::set_mode(Mode p_mode) {
 	mode = p_mode;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 	notify_property_list_changed();
 }
@@ -3809,9 +3790,7 @@ float CSGPolygon3D::get_depth() const {
 
 void CSGPolygon3D::set_path_continuous_u(bool p_enable) {
 	path_continuous_u = p_enable;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 }
 
 bool CSGPolygon3D::is_path_continuous_u() const {
@@ -3820,9 +3799,7 @@ bool CSGPolygon3D::is_path_continuous_u() const {
 
 void CSGPolygon3D::set_path_u_distance(real_t p_path_u_distance) {
 	path_u_distance = p_path_u_distance;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -3833,9 +3810,7 @@ real_t CSGPolygon3D::get_path_u_distance() const {
 void CSGPolygon3D::set_spin_degrees(const float p_spin_degrees) {
 	ERR_FAIL_COND(p_spin_degrees < 0.01 || p_spin_degrees > 360);
 	spin_degrees = p_spin_degrees;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -3846,9 +3821,7 @@ float CSGPolygon3D::get_spin_degrees() const {
 void CSGPolygon3D::set_spin_sides(int p_spin_sides) {
 	ERR_FAIL_COND(p_spin_sides < 3);
 	spin_sides = p_spin_sides;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -3858,9 +3831,7 @@ int CSGPolygon3D::get_spin_sides() const {
 
 void CSGPolygon3D::set_path_node(const NodePath &p_path) {
 	path_node = p_path;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -3870,9 +3841,7 @@ NodePath CSGPolygon3D::get_path_node() const {
 
 void CSGPolygon3D::set_path_interval_type(PathIntervalType p_interval_type) {
 	path_interval_type = p_interval_type;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -3882,9 +3851,7 @@ CSGPolygon3D::PathIntervalType CSGPolygon3D::get_path_interval_type() const {
 
 void CSGPolygon3D::set_path_interval(float p_interval) {
 	path_interval = p_interval;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -3894,9 +3861,7 @@ float CSGPolygon3D::get_path_interval() const {
 
 void CSGPolygon3D::set_path_simplify_angle(float p_angle) {
 	path_simplify_angle = p_angle;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -3906,9 +3871,7 @@ float CSGPolygon3D::get_path_simplify_angle() const {
 
 void CSGPolygon3D::set_path_rotation(PathRotation p_rotation) {
 	path_rotation = p_rotation;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -3918,9 +3881,7 @@ CSGPolygon3D::PathRotation CSGPolygon3D::get_path_rotation() const {
 
 void CSGPolygon3D::set_path_rotation_accurate(bool p_enabled) {
 	path_rotation_accurate = p_enabled;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 
@@ -3943,9 +3904,7 @@ bool CSGPolygon3D::is_path_local() const {
 
 void CSGPolygon3D::set_path_joined(bool p_enable) {
 	path_joined = p_enable;
-	if (is_inside_tree()) {
-		rebuild_brush();
-	}
+	rebuild_brush();
 	update_gizmos();
 }
 

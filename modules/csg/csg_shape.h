@@ -140,11 +140,11 @@ public:
 	Dictionary get_csg_brush();
 	void set_csg_brush(const Dictionary &p_brush_data);
 	// These work on selected faces.
-	void set_uv_offsets(const Vector<int> &p_faces, const Vector2 &prev_offset, const Vector2 &p_offset);
+	void set_uv_offsets(const Vector<int> &p_faces, const Vector2 &p_prev_offset, const Vector2 &p_offset);
 	Vector2 get_uv_offsets(int p_face);
-	void set_uv_scale(const Vector<int> &p_faces, const Vector2 &prev_scale, const Vector2 &p_scale);
+	void set_uv_scale(const Vector<int> &p_faces, const Vector2 &p_prev_scale, const Vector2 &p_scale);
 	Vector2 get_uv_scale(int p_face);
-	void rotate_uv(const Vector<int> &p_faces, const float angle);
+	void rotate_uv(const Vector<int> &p_faces, const float p_angle);
 	void flip_x(const Vector<int> &p_faces);
 	void flip_y(const Vector<int> &p_faces);
 	void calculate_cube_map(const Vector<int> &p_faces);
@@ -155,13 +155,13 @@ public:
 	void set_face_material(const Vector<int> &p_faces, const Ref<Material> &p_material);
 	Ref<Material> get_face_material(int p_face);
 	// These affect the entire brush.
-	bool resize_brush(const Vector3 &prev_size, const Vector3 &p_size);
+	bool resize_brush(const Vector3 &p_prev_size, const Vector3 &p_size);
 	void resize_brush_rework();
-	void set_csg_invert(bool inv_val);
+	void set_csg_invert(bool p_inv_val);
 	void set_csg_flat(bool p_mode);
 	// These affect vertices.
 	Vector<Vector3> get_vertices();
-	void set_vertex_position(const Vector3 &curr_pos, const Vector3 &p_pos);
+	void set_vertex_position(const Vector3 &p_curr_pos, const Vector3 &p_pos);
 	// These are helper methods for UX.
 	Vector<Vector3> get_selected_faces(const Vector<int> &p_faces);
 	int get_csg_num_faces();
@@ -254,7 +254,7 @@ class CSGPrimitive3D : public CSGShape3D {
 
 protected:
 	bool flip_faces;
-	CSGBrush *_create_brush_from_arrays(const Vector<Vector3> &p_vertices, const Vector<Vector2> &p_uv, const Vector<int> &p_smooth, const Vector<Ref<Material>> &p_materials, const Vector<int> &ngons);
+	CSGBrush *_create_brush_from_arrays(const Vector<Vector3> &p_vertices, const Vector<Vector2> &p_uv, const Vector<int> &p_smooth, const Vector<Ref<Material>> &p_materials, const Vector<int> &p_ngons);
 	static void _bind_methods();
 
 public:

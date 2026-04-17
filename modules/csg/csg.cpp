@@ -117,10 +117,7 @@ void CSGBrush::copy_from(const CSGBrush &p_brush, const Transform3D &p_xform) {
 }
 
 void CSGBrush::add_ngons(const Vector<int> &p_ngons) {
-	if (p_ngons.size() > faces.size()) {
-		ERR_PRINT("Wrong number of elements in p_ngons");
-		return;
-	}
+	ERR_FAIL_COND_MSG(p_ngons.size() > faces.size(), "Wrong number of elements in p_ngons.");
 	ngons = p_ngons;
 	for (int i = 0; i < ngons.size(); i++) {
 		if (ngons[i] > num_ngons) {
@@ -135,16 +132,8 @@ void CSGBrush::add_ngons(const Vector<int> &p_ngons) {
 
 Vector<int> CSGBrush::get_ngon_faces(int p_ngon) {
 	Vector<int> ret;
-
-	if (p_ngon >= num_ngons) {
-		ERR_PRINT("Invalid ngon id");
-		return ret;
-	}
-
-	if (num_ngons == 0) {
-		ERR_PRINT("Ngons not set in CSGBrush");
-		return ret;
-	}
+	ERR_FAIL_COND_V_MSG(p_ngon >= num_ngons, ret, "Invalid ngon ID.");
+	ERR_FAIL_COND_V_MSG(num_ngons == 0, ret, "Ngons not set in CSGBrush.");
 
 	for (int i = 0; i < ngons.size(); i++) {
 		if (ngons[i] == p_ngon) {
