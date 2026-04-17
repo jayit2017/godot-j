@@ -147,8 +147,8 @@ public:
 	void rotate_uv(const Vector<int> &p_faces, float p_angle);
 	void flip_x(const Vector<int> &p_faces);
 	void flip_y(const Vector<int> &p_faces);
-	void calculate_cube_map(const Vector<int> &p_faces);
-	void calculate_cylinder_map(const Vector<int> &p_faces);
+	void calculate_cube_map(const Vector<int> &p_faces, const Vector3 &uv_scale);
+	void calculate_cylinder_map(const Vector<int> &p_faces, const Vector3 &uv_scale);
 	void set_csg_face_smooth_group(const Vector<int> &p_faces, int p_smooth);
 	int get_csg_face_smooth_group(int p_face);
 	// These change material.

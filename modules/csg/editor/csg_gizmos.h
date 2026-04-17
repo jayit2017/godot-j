@@ -71,9 +71,11 @@ class CSGShapeEditor : public Control {
 
 	CSGShape3D *node = nullptr;
 	MenuButton *options = nullptr;
+	HBoxContainer *hbox = nullptr;
 	Button *rebuild_csg = nullptr;
 	Button *cubemap_uvs = nullptr;
 	Button *cylinder_uvs = nullptr;
+	// TODO Add a SpinBox to set uv_scale when applying uv.
 	AcceptDialog *err_dialog = nullptr;
 
 	void _menu_option(int p_option);

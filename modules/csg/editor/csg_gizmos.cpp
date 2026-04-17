@@ -48,15 +48,14 @@ void CSGShapeEditor::_node_removed(Node *p_node) {
 	if (p_node == node) {
 		node = nullptr;
 		options->hide();
-		rebuild_csg->hide();
-		cubemap_uvs->hide();
-		cylinder_uvs->hide();
+		hbox->hide();
 	}
 }
 
 void CSGShapeEditor::edit(CSGShape3D *p_csg_shape) {
 	node = p_csg_shape;
 	if (node) {
+		hbox->show();
 		if (node->is_root_shape()) {
 			options->show();
 			cubemap_uvs->hide();
@@ -69,9 +68,7 @@ void CSGShapeEditor::edit(CSGShape3D *p_csg_shape) {
 		rebuild_csg->show();
 	} else {
 		options->hide();
-		rebuild_csg->hide();
-		cubemap_uvs->hide();
-		cylinder_uvs->hide();
+		hbox->hide();
 	}
 }
 
@@ -182,7 +179,8 @@ void CSGShapeEditor::_makecubeuv() {
 	EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
 	Dictionary dict = node->get_csg_brush();
 	ur->create_action(TTR("Make Cube"));
-	ur->add_do_method(node, "calculate_cube_map", node->get_all_csg_faces());
+	// TODO Add a SpinBox to set uv_scale before pressing the button.
+	ur->add_do_method(node, "calculate_cube_map", node->get_all_csg_faces(), Vector3(1.0, 1.0, 1.0));
 	ur->add_undo_method(node, "set_csg_brush", dict);
 	ur->add_undo_method(node, "brush_modified");
 	ur->commit_action();
@@ -192,7 +190,8 @@ void CSGShapeEditor::_makecylinderuv() {
 	EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
 	Dictionary dict = node->get_csg_brush();
 	ur->create_action(TTR("Make Cylinder"));
-	ur->add_do_method(node, "calculate_cylinder_map", node->get_all_csg_faces());
+	// TODO Add a SpinBox to set uv_scale before pressing the button.
+	ur->add_do_method(node, "calculate_cylinder_map", node->get_all_csg_faces(), Vector3(1.0, 1.0, 1.0));
 	ur->add_undo_method(node, "set_csg_brush", dict);
 	ur->add_undo_method(node, "brush_modified");
 	ur->commit_action();
@@ -215,25 +214,29 @@ CSGShapeEditor::CSGShapeEditor() {
 	err_dialog = memnew(AcceptDialog);
 	add_child(err_dialog);
 
+	hbox = memnew(HBoxContainer);
+	Node3DEditor::get_singleton()->add_control_to_menu_panel(hbox);
+	hbox->hide();
+
 	rebuild_csg = memnew(Button);
 	rebuild_csg->hide();
 	rebuild_csg->set_text(TTR("Rebuild"));
 	rebuild_csg->set_flat(false);
-	Node3DEditor::get_singleton()->add_control_to_menu_panel(rebuild_csg);
+	hbox->add_child(rebuild_csg);
 	rebuild_csg->connect(SceneStringName(pressed), callable_mp(this, &CSGShapeEditor::_rebuild_brush));
 
 	cubemap_uvs = memnew(Button);
 	cubemap_uvs->hide();
 	cubemap_uvs->set_text(TTR("Make cube uv"));
 	cubemap_uvs->set_flat(false);
-	Node3DEditor::get_singleton()->add_control_to_menu_panel(cubemap_uvs);
+	hbox->add_child(cubemap_uvs);
 	cubemap_uvs->connect(SceneStringName(pressed), callable_mp(this, &CSGShapeEditor::_makecubeuv));
 
 	cylinder_uvs = memnew(Button);
 	cylinder_uvs->hide();
 	cylinder_uvs->set_text(TTR("Make cylinder uv"));
 	cylinder_uvs->set_flat(false);
-	Node3DEditor::get_singleton()->add_control_to_menu_panel(cylinder_uvs);
+	hbox->add_child(cylinder_uvs);
 	cylinder_uvs->connect(SceneStringName(pressed), callable_mp(this, &CSGShapeEditor::_makecylinderuv));
 }
 

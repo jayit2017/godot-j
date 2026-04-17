@@ -279,15 +279,13 @@ void CSGShape3D::_make_painted(bool p_paint, bool p_parent_removing) {
 			_make_dirty();
 			return;
 		}
+		update_configuration_warnings();
 		notify_property_list_changed();
 		// We force a rebuild of the root shape only.
 		parent_shape->_make_painted();
 	} else {
 		// Properties are set before add_child, so the node is root shape because it doesn't have a parent.
-		if (is_inside_tree()) {
-			// With this we can replace most calls to _make_dirty().
-			_make_dirty();
-		}
+		rebuild_brush();
 	}
 }
 
@@ -1257,7 +1255,6 @@ void CSGShape3D::set_csg_brush(const Dictionary &p_brush_data) {
 	node_aabb = aabb;
 	brush = n;
 	dirty = false;
-	// _get_brush never gets to this part so call it here to try to prevent a warning.
 	update_configuration_warnings();
 }
 
@@ -1442,10 +1439,20 @@ void CSGShape3D::flip_y(const Vector<int> &p_faces) {
 	_make_painted(true);
 }
 
-void CSGShape3D::calculate_cube_map(const Vector<int> &p_faces) {
+void CSGShape3D::calculate_cube_map(const Vector<int> &p_faces, const Vector3 &uv_scale) {
 	// Simple cube map unwrapping. Calculates the normal of each face and aligns them with one of three axes.
 	CSGBrush *n = _get_brush();
 	ERR_FAIL_NULL_MSG(n, "Cannot get CSGBrush.");
+	if (uv_scale.x == 0.0) {
+		// Continue working.
+		uv_scale.x = 1.0;
+	}
+	if (uv_scale.y == 0.0) {
+		uv_scale.y = 1.0;
+	}
+	if (uv_scale.z == 0.0) {
+		uv_scale.z = 1.0;
+	}
 
 	if (n->faces.is_empty()) {
 		return;
@@ -1467,31 +1474,41 @@ void CSGShape3D::calculate_cube_map(const Vector<int> &p_faces) {
 
 		if (nor.x > nor.y && nor.x > nor.z) {
 			// Direction X, ZY.
-			float mir_x = ang.normal.x < 0.0 ? -1.0 : 1.0;
-			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(mir_x * v1.z, v1.y));
-			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(mir_x * v2.z, v2.y));
-			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(mir_x * v3.z, v3.y));
+			float mir_x = ang.normal.x < 0.0 ? -uv_scale.z : uv_scale.z;
+			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(mir_x * v1.z, v1.y * uv_scale.y));
+			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(mir_x * v2.z, v2.y * uv_scale.y));
+			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(mir_x * v3.z, v3.y * uv_scale.y));
 		} else if (nor.y > nor.z) {
 			// Direction Y, XZ.
-			float mir_x = ang.normal.y < 0.0 ? -1.0 : 1.0;
-			n->faces.write[p].uvs[0] = Vector2(mir_x * v1.x, v1.z);
-			n->faces.write[p].uvs[1] = Vector2(mir_x * v2.x, v2.z);
-			n->faces.write[p].uvs[2] = Vector2(mir_x * v3.x, v3.z);
+			float mir_x = ang.normal.y < 0.0 ? -uv_scale.x : uv_scale.x;
+			n->faces.write[p].uvs[0] = Vector2(mir_x * v1.x, v1.z * uv_scale.z);
+			n->faces.write[p].uvs[1] = Vector2(mir_x * v2.x, v2.z * uv_scale.z);
+			n->faces.write[p].uvs[2] = Vector2(mir_x * v3.x, v3.z * uv_scale.z);
 		} else {
 			// Direction Z, XY.
-			float mir_x = ang.normal.z < 0.0 ? 1.0 : -1.0;
-			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(mir_x * v1.x, v1.y));
-			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(mir_x * v2.x, v2.y));
-			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(mir_x * v3.x, v3.y));
+			float mir_x = ang.normal.z < 0.0 ? uv_scale.x : -uv_scale.x;
+			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(mir_x * v1.x, v1.y * uv_scale.y));
+			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(mir_x * v2.x, v2.y * uv_scale.y));
+			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(mir_x * v3.x, v3.y * uv_scale.y));
 		}
 	}
 	_make_painted(true);
 }
 
-void CSGShape3D::calculate_cylinder_map(const Vector<int> &p_faces) {
+void CSGShape3D::calculate_cylinder_map(const Vector<int> &p_faces, const Vector3 &uv_scale) {
 	// Simple cylinder unwrapping.
 	CSGBrush *n = _get_brush();
 	ERR_FAIL_NULL_MSG(n, "Cannot get CSGBrush.");
+	if (uv_scale.x == 0.0) {
+		// Continue working.
+		uv_scale.x = uv_scale.z == 0.0 ? 1.0 : uv_scale.z;
+	}
+	if (uv_scale.y == 0.0) {
+		uv_scale.y = 1.0;
+	}
+	if (uv_scale.z == 0.0) {
+		uv_scale.z = uv_scale.x == 0.0 ? 1.0 : uv_scale.x;
+	}
 
 	if (n->faces.is_empty()) {
 		return;
@@ -1512,18 +1529,18 @@ void CSGShape3D::calculate_cylinder_map(const Vector<int> &p_faces) {
 		Vector3 start_vec = Vector3(1.0, 0.0, 0.0);
 		if (Math::abs(ang.normal.y) > 0.6) {
 			// Top and bottom faces.
-			float mir_x = ang.normal.x < 0.0 ? -1.0 : 1.0;
-			n->faces.write[p].uvs[0] = Vector2(mir_x * v1.x, v1.z);
-			n->faces.write[p].uvs[1] = Vector2(mir_x * v2.x, v2.z);
-			n->faces.write[p].uvs[2] = Vector2(mir_x * v3.x, v3.z);
+			float mir_x = ang.normal.x < 0.0 ? -uv_scale.x : uv_scale.x;
+			n->faces.write[p].uvs[0] = Vector2(mir_x * v1.x, v1.z * uv_scale.z);
+			n->faces.write[p].uvs[1] = Vector2(mir_x * v2.x, v2.z * uv_scale.z);
+			n->faces.write[p].uvs[2] = Vector2(mir_x * v3.x, v3.z * uv_scale.z);
 		} else {
-			float shift_x = ang.normal.z < 0.0 ? -1.0 : 1.0;
+			float shift_x = ang.normal.z < 0.0 ? -uv_scale.x : uv_scale.x;
 			Vector3 t_ang_1 = Vector3(v1.x, 0.0, v1.z).normalized();
 			Vector3 t_ang_2 = Vector3(v2.x, 0.0, v2.z).normalized();
 			Vector3 t_ang_3 = Vector3(v3.x, 0.0, v3.z).normalized();
-			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_1), v1.y));
-			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_2), v2.y));
-			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_3), v3.y));
+			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_1), v1.y * uv_scale.y));
+			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_2), v2.y * uv_scale.y));
+			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_3), v3.y * uv_scale.y));
 		}
 	}
 	_make_painted(true);
@@ -1923,14 +1940,10 @@ Array CSGShape3D::get_meshes() const {
 }
 
 PackedStringArray CSGShape3D::get_configuration_warnings() const {
+	// Could we overload this on CSGCombiner3D to get a different message, or no message at all?
 	PackedStringArray warnings = Node::get_configuration_warnings();
-	const CSGShape3D *current_shape = this;
-	while (current_shape) {
-		if (!current_shape->brush || current_shape->brush->faces.is_empty()) {
-			warnings.push_back(RTR("The CSGShape3D has an empty shape.\nCSGShape3D empty shapes typically occur because the mesh is not manifold.\nA manifold mesh forms a solid object without gaps, holes, or loose edges.\nEach edge must be a member of exactly two faces.\nThis can also happen when using a CSGCombiner3D as child of another CSG node. CSGCombiner3D should only be used as the parent of other CSG nodes."));
-			break;
-		}
-		current_shape = current_shape->parent_shape;
+	if (!brush || brush->faces.is_empty()) {
+		warnings.push_back(RTR("The CSGShape3D has an empty shape.\nCSGShape3D empty shapes typically occur because the mesh is not manifold.\nA manifold mesh forms a solid object without gaps, holes, or loose edges.\nEach edge must be a member of exactly two faces.\nThis can also happen when using a CSGCombiner3D as child of another CSG node. CSGCombiner3D should only be used as the parent of other CSG nodes."));
 	}
 	return warnings;
 }
@@ -1992,8 +2005,8 @@ void CSGShape3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("rotate_uv", "faces", "angle"), &CSGShape3D::rotate_uv);
 	ClassDB::bind_method(D_METHOD("flip_x", "faces"), &CSGShape3D::flip_x);
 	ClassDB::bind_method(D_METHOD("flip_y", "faces"), &CSGShape3D::flip_y);
-	ClassDB::bind_method(D_METHOD("calculate_cube_map", "faces"), &CSGShape3D::calculate_cube_map);
-	ClassDB::bind_method(D_METHOD("calculate_cylinder_map", "faces"), &CSGShape3D::calculate_cylinder_map);
+	ClassDB::bind_method(D_METHOD("calculate_cube_map", "faces", "uv_scale"), &CSGShape3D::calculate_cube_map);
+	ClassDB::bind_method(D_METHOD("calculate_cylinder_map", "faces", "uv_scale"), &CSGShape3D::calculate_cylinder_map);
 	ClassDB::bind_method(D_METHOD("set_csg_face_smooth_group", "faces", "smooth"), &CSGShape3D::set_csg_face_smooth_group);
 	ClassDB::bind_method(D_METHOD("get_csg_face_smooth_group", "face"), &CSGShape3D::get_csg_face_smooth_group);
 	ClassDB::bind_method(D_METHOD("set_face_material", "faces", "material"), &CSGShape3D::set_face_material);
