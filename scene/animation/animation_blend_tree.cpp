@@ -434,11 +434,20 @@ AnimationNodeSync::AnimationNodeSync() {
 }
 
 ////////////////////////////////////////////////////////
+void AnimationNodeOneShotObserver::_bind_methods() {
+	ADD_SIGNAL(MethodInfo("animation_node_event", PropertyInfo(Variant::INT, "state")));
+	BIND_ENUM_CONSTANT(STATE_STARTED);
+	BIND_ENUM_CONSTANT(STATE_FADEIN_FINISHED);
+	BIND_ENUM_CONSTANT(STATE_FADEOUT_STARTED);
+	BIND_ENUM_CONSTANT(STATE_FINISHED);
+}
+
 void AnimationNodeOneShot::get_parameter_list(LocalVector<PropertyInfo> *r_list) const {
 	AnimationNode::get_parameter_list(r_list);
 	r_list->push_back(PropertyInfo(Variant::BOOL, active, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_READ_ONLY));
 	r_list->push_back(PropertyInfo(Variant::BOOL, internal_active, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_READ_ONLY));
 	r_list->push_back(PropertyInfo(Variant::INT, request, PROPERTY_HINT_ENUM, ",Fire,Abort,Fade Out"));
+	r_list->push_back(PropertyInfo(Variant::OBJECT, observer, PROPERTY_HINT_RESOURCE_TYPE, AnimationNodeOneShotObserver::get_class_static(), PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_ALWAYS_DUPLICATE));
 	r_list->push_back(PropertyInfo(Variant::FLOAT, fade_in_remaining, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE));
 	r_list->push_back(PropertyInfo(Variant::FLOAT, fade_out_remaining, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE));
 	r_list->push_back(PropertyInfo(Variant::FLOAT, time_to_restart, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE));
@@ -456,6 +465,8 @@ Variant AnimationNodeOneShot::get_parameter_default_value(const StringName &p_pa
 		return false;
 	} else if (p_parameter == time_to_restart) {
 		return -1.0;
+	} else if (p_parameter == observer) {
+		return Ref<AnimationNodeOneShotObserver>();
 	}
 
 	return 0.0;
@@ -560,6 +571,22 @@ bool AnimationNodeOneShot::has_filter() const {
 	return true;
 }
 
+void AnimationNodeOneShot::_check_and_notify_state_changes(AnimationNodeInstance &p_instance, bool p_prev_active, bool p_prev_internal_active, double p_prev_fade_in_remaining) {
+	Ref<AnimationNodeOneShotObserver> observer_ref = p_instance.get_parameter(observer);
+	if (observer_ref.is_null()) {
+		return;
+	}
+	if (!p_prev_active && p_instance.get_parameter_active()) {
+		observer_ref->notify(AnimationNodeOneShotObserver::State::STATE_STARTED);
+	} else if (p_prev_active && !p_instance.get_parameter_active()) {
+		observer_ref->notify(AnimationNodeOneShotObserver::State::STATE_FINISHED);
+	} else if (Animation::is_greater_approx(p_prev_fade_in_remaining, 0) && Math::is_zero_approx(p_instance.get_parameter_fade_in_remaining())) {
+		observer_ref->notify(AnimationNodeOneShotObserver::State::STATE_FADEIN_FINISHED);
+	} else if (get_fade_out_time() > 0 && p_prev_internal_active && !p_instance.get_parameter_internal_active()) {
+		observer_ref->notify(AnimationNodeOneShotObserver::State::STATE_FADEOUT_STARTED);
+	}
+}
+
 AnimationNode::NodeTimeInfo AnimationNodeOneShot::_process(ProcessState &p_process_state, AnimationNodeInstance &p_instance, const AnimationMixer::PlaybackInfo &p_playback_info, bool p_test_only) {
 	OneShotRequest cur_request = static_cast<OneShotRequest>(p_instance.get_parameter_request());
 	bool cur_active = p_instance.get_parameter_active();
@@ -579,6 +606,7 @@ AnimationNode::NodeTimeInfo AnimationNodeOneShot::_process(ProcessState &p_proce
 	double abs_delta = Math::abs(p_delta);
 	bool p_seek = p_playback_info.seeked;
 	bool p_is_external_seeking = p_playback_info.is_external_seeking;
+	double prev_fade_in_remaining = cur_fade_in_remaining;
 
 	bool do_start = cur_request == ONE_SHOT_REQUEST_FIRE;
 
@@ -628,6 +656,7 @@ AnimationNode::NodeTimeInfo AnimationNodeOneShot::_process(ProcessState &p_proce
 	bool os_seek = p_seek;
 
 	if (!is_shooting) {
+		_check_and_notify_state_changes(p_instance, cur_active, cur_internal_active, prev_fade_in_remaining);
 		AnimationMixer::PlaybackInfo pi = p_playback_info;
 		pi.weight = 1.0;
 		return blend_input(p_process_state, p_instance, 0, pi, FILTER_IGNORE, sync, p_test_only);
@@ -728,6 +757,7 @@ AnimationNode::NodeTimeInfo AnimationNodeOneShot::_process(ProcessState &p_proce
 	p_instance.set_parameter_fade_in_remaining(cur_fade_in_remaining, p_process_state.is_testing);
 	p_instance.set_parameter_fade_out_remaining(cur_fade_out_remaining, p_process_state.is_testing);
 
+	_check_and_notify_state_changes(p_instance, cur_active, cur_internal_active, prev_fade_in_remaining);
 	return cur_internal_active ? os_nti : main_nti;
 }
 
