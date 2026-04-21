@@ -553,6 +553,11 @@ CSGBrush *CSGShape3D::_get_brush() {
 			}
 			n = memnew(CSGBrush);
 			_unpack_manifold(manifold_result, mesh_materials, n);
+			if (n == nullptr) {
+				csg_push_warning(NON_MANIFOLD);
+			} else if (n->faces.is_empty()) {
+				csg_push_warning(NON_MANIFOLD);
+			}
 		}
 	}
 	AABB aabb;
@@ -1103,6 +1108,10 @@ void CSGShape3D::get_csg_children_recursive(Vector<CSGShape3D *> &p_nodes) {
 	}
 }
 
+void CSGShape3D::csg_push_warning(CSGWarning p_warning) {
+	brush_warning = p_warning;
+}
+
 void CSGShape3D::rebuild_brush() {
 	// Now rebuild_brush() checks for is_inside_tree().
 	if (is_inside_tree()) {
@@ -1191,14 +1200,23 @@ void CSGShape3D::set_csg_brush(const Dictionary &p_brush_data) {
 
 	painted = p_brush_data["painted"];
 
-	CSGBrush *n = memnew(CSGBrush);
-
 	Vector<uint8_t> mat_id = p_brush_data["material_id"];
 
 	int face_count = mat_id.size();
+	if (face_count < 4) {
+		// The smallest shape with volume is a 3 sided pyramid.
+		csg_push_warning(CSG_SET_NON_MANIFOLD);
+		update_configuration_warnings();
+		ERR_PRINT("Brush is not manifold!");
+		return;
+	}
 
 	Vector<Vector3> faces = p_brush_data["vertices"];
+	ERR_FAIL_COND_MSG(faces.size() != face_count, "The number of elements in 'vertices' and 'material_id' should be the same.");
+
 	Vector<Vector2> uvs = p_brush_data["uvs"];
+	ERR_FAIL_COND_MSG(faces.size() != uvs.size(), "The number of elements in 'vertices' and 'uvs' should be the same.");
+
 	Vector<int> smooth;
 	Vector<Ref<Material>> materials;
 	Vector<bool> invert;
@@ -1210,6 +1228,8 @@ void CSGShape3D::set_csg_brush(const Dictionary &p_brush_data) {
 	{
 		bool invrt = p_brush_data["inverted"];
 		Vector<uint8_t> smooth_i = p_brush_data["smooth"];
+		ERR_FAIL_COND_MSG(smooth_i.size() != face_count, "The number of elements in 'smooth' and 'vertices' should be the same.");
+
 		Array mats = p_brush_data["materials"];
 
 		int *smoothw = smooth.ptrw();
@@ -1231,16 +1251,38 @@ void CSGShape3D::set_csg_brush(const Dictionary &p_brush_data) {
 		}
 	}
 
+	CSGBrush *n = memnew(CSGBrush);
 	n->build_from_faces(faces, uvs, smooth, materials, invert);
 
 	if (p_brush_data.has("ngons")) {
-		n->add_ngons(p_brush_data["ngons"]);
+		Vector<int> t_ngons = p_brush_data["ngons"];
+		if(t_ngons.size() != face_count) {
+			WARN_PRINT("The number of elements in 'ngons' and 'vertices' should be the same. Invalid ngon data!");
+		} else {
+			n->add_ngons(t_ngons);
+		}
 	} else {
-		WARN_PRINT("Resource doesn't have ngon data");
+		WARN_PRINT("Resource doesn't have ngon data.");
 	}
 
 	if (brush) {
 		memdelete(brush);
+	}
+
+	{
+		// Test if CSGBrush is manifold.
+		HashMap<int32_t, Ref<Material>> mesh_materials;
+		manifold::Manifold t_manifold;
+		_pack_manifold(n, t_manifold, mesh_materials, this);
+		if (t_manifold.Status() != manifold::Manifold::Error::NoError) {
+			// We don't save a non-manifold brush so the warning triggers.
+			memdelete(n);
+			csg_push_warning(CSG_SET_NON_MANIFOLD);
+			update_configuration_warnings();
+			ERR_PRINT("Brush is not manifold!");
+			return;
+		}
+		csg_push_warning(NO_WARNING);
 	}
 
 	AABB aabb;
@@ -1318,14 +1360,14 @@ void CSGShape3D::set_uv_scale(const Vector<int> &p_faces, const Vector2 &p_prev_
 	}
 
 	if (p_scale.x == 0.0 || p_scale.y == 0.0) {
-		ERR_PRINT("Scale can NEVER be ZERO!");
+		ERR_PRINT("Scale should not be zero!");
 		notify_property_list_changed();
 		return;
 	}
 
 	if (p_prev_scale.x == 0.0 || p_prev_scale.y == 0.0) {
 		// We fix this mess.
-		ERR_PRINT("Scale is ZERO, rebuilding shape.");
+		ERR_PRINT("Scale is zero, rebuilding shape.");
 		_make_dirty();
 		return;
 	}
@@ -1528,7 +1570,7 @@ void CSGShape3D::calculate_cylinder_map(const Vector<int> &p_faces, const Vector
 		Vector3 v3 = n->faces[p].vertices[2];
 
 		Plane ang(v1, v2, v3);
-		Vector3 start_vec = Vector3(1.0, 0.0, 0.0);
+		float flatten = 1.0 / Math::PI;
 		if (Math::abs(ang.normal.y) > 0.6) {
 			// Top and bottom faces.
 			float mir_x = ang.normal.x < 0.0 ? -p_scale.x : p_scale.x;
@@ -1536,13 +1578,12 @@ void CSGShape3D::calculate_cylinder_map(const Vector<int> &p_faces, const Vector
 			n->faces.write[p].uvs[1] = Vector2(mir_x * v2.x, v2.z * p_scale.z);
 			n->faces.write[p].uvs[2] = Vector2(mir_x * v3.x, v3.z * p_scale.z);
 		} else {
-			float shift_x = ang.normal.z < 0.0 ? -p_scale.x : p_scale.x;
-			Vector3 t_ang_1 = Vector3(v1.x, 0.0, v1.z).normalized();
-			Vector3 t_ang_2 = Vector3(v2.x, 0.0, v2.z).normalized();
-			Vector3 t_ang_3 = Vector3(v3.x, 0.0, v3.z).normalized();
-			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_1), v1.y * p_scale.y));
-			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_2), v2.y * p_scale.y));
-			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(shift_x * start_vec.dot(t_ang_3), v3.y * p_scale.y));
+			float t_ang_1 = Vector2(v1.x, v1.z).normalized().angle() * flatten;
+			float t_ang_2 = Vector2(v2.x, v2.z).normalized().angle() * flatten;
+			float t_ang_3 = Vector2(v3.x, v3.z).normalized().angle() * flatten;
+			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(t_ang_1 * p_scale.x, v1.y * p_scale.y));
+			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(t_ang_2 * p_scale.x, v2.y * p_scale.y));
+			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(t_ang_3 * p_scale.x, v3.y * p_scale.y));
 		}
 	}
 	_make_painted(true);
@@ -1734,6 +1775,7 @@ void CSGShape3D::resize_brush_rework() {
 
 	if (b->faces.size() != n->faces.size()) {
 		memdelete(b);
+		csg_push_warning(NON_MANIFOLD);
 		return;
 	}
 
@@ -1780,7 +1822,6 @@ void CSGShape3D::set_csg_flat(bool p_mode) {
 		return;
 	}
 
-	// TODO Smooth groups.
 	for (int i = 0; i < n->faces.size(); i++) {
 		n->faces.write[i].smooth = p_mode ? 1 : 0;
 	}
@@ -1820,6 +1861,7 @@ void CSGShape3D::set_vertex_position(const Vector3 &p_curr_pos, const Vector3 &p
 	ERR_FAIL_NULL_MSG(n, "Cannot get CSGBrush.");
 
 	if (n->faces.is_empty()) {
+		WARN_PRINT("CSGBrush is empty.");
 		return;
 	}
 
@@ -1946,10 +1988,16 @@ Array CSGShape3D::get_meshes() const {
 }
 
 PackedStringArray CSGShape3D::get_configuration_warnings() const {
-	// Could we overload this on CSGCombiner3D to get a different message, or no message at all?
 	PackedStringArray warnings = Node::get_configuration_warnings();
-	if (!brush || brush->faces.is_empty()) {
-		warnings.push_back(RTR("The CSGShape3D has an empty shape.\nCSGShape3D empty shapes typically occur because the mesh is not manifold.\nA manifold mesh forms a solid object without gaps, holes, or loose edges.\nEach edge must be a member of exactly two faces.\nThis can also happen when using a CSGCombiner3D as child of another CSG node. CSGCombiner3D should only be used as the parent of other CSG nodes."));
+	// We can make the errors more specific with `is_root_shape()`. Also, CSGCombiner3D will no longer raise a warning.
+	if (brush_warning == NON_MANIFOLD) {
+		warnings.push_back(RTR("This CSGShape3D has an empty shape.\nCSGShape3D empty shapes typically occur because the mesh is not manifold.\nA manifold mesh forms a solid object without gaps, holes, or loose edges.\nEach edge must be a member of exactly two faces."));
+	} else if (brush_warning == CSG_SET_NON_MANIFOLD) {
+		warnings.push_back(RTR("This CSGShape3D has an empty shape because `set_csg_brush` was called on it with a non-manifold mesh.\nA manifold mesh forms a solid object without gaps, holes, or loose edges.\nEach edge must be a member of exactly two faces."));
+	} else if (brush_warning == CSG_MESH_NOT_ASSIGNED) {
+		warnings.push_back(RTR("This CSGMesh3D has an empty shape because its `mesh` has not been set or is not valid."));
+	} else if (brush_warning == CSG_MESH_NON_MANIFOLD) {
+		warnings.push_back(RTR("This CSGMesh3D has an empty shape because the mesh is not manifold.\nA manifold mesh forms a solid object without gaps, holes, or loose edges.\nEach edge must be a member of exactly two faces."));
 	}
 	return warnings;
 }
@@ -2073,6 +2121,7 @@ CSGShape3D::~CSGShape3D() {
 //////////////////////////////////
 
 CSGBrush *CSGCombiner3D::_build_brush() {
+	csg_push_warning(NO_WARNING);
 	return memnew(CSGBrush); //does not build anything
 }
 
@@ -2132,6 +2181,7 @@ CSGPrimitive3D::CSGPrimitive3D() {
 
 CSGBrush *CSGMesh3D::_build_brush() {
 	if (mesh.is_null()) {
+		csg_push_warning(CSG_MESH_NOT_ASSIGNED);
 		return memnew(CSGBrush);
 	}
 
@@ -2304,9 +2354,11 @@ CSGBrush *CSGMesh3D::_build_brush() {
 	}
 
 	if (vertices.is_empty()) {
+		csg_push_warning(CSG_MESH_NON_MANIFOLD);
 		return memnew(CSGBrush);
 	}
 
+	csg_push_warning(NO_WARNING);
 	return _create_brush_from_arrays(vertices, uvs, smooth, materials, ngons);
 }
 
@@ -2503,6 +2555,7 @@ CSGBrush *CSGSphere3D::_build_brush() {
 
 	new_brush->build_from_faces(faces, uvs, smooth, materials, invert);
 	new_brush->add_ngons(ngons);
+	csg_push_warning(NO_WARNING);
 
 	return new_brush;
 }
@@ -2702,6 +2755,7 @@ CSGBrush *CSGBox3D::_build_brush() {
 
 	new_brush->build_from_faces(faces, uvs, smooth, materials, invert);
 	new_brush->add_ngons(ngons);
+	csg_push_warning(NO_WARNING);
 
 	return new_brush;
 }
@@ -2916,6 +2970,7 @@ CSGBrush *CSGCylinder3D::_build_brush() {
 
 	new_brush->build_from_faces(faces, uvs, smooth, materials, invert);
 	new_brush->add_ngons(ngons);
+	csg_push_warning(NO_WARNING);
 
 	return new_brush;
 }
@@ -3166,6 +3221,7 @@ CSGBrush *CSGTorus3D::_build_brush() {
 
 	new_brush->build_from_faces(faces, uvs, smooth, materials, invert);
 	new_brush->add_ngons(ngons);
+	csg_push_warning(NO_WARNING);
 
 	return new_brush;
 }
@@ -3652,6 +3708,7 @@ CSGBrush *CSGPolygon3D::_build_brush() {
 
 	new_brush->build_from_faces(faces, uvs, smooth, materials, invert);
 	new_brush->add_ngons(ngons);
+	csg_push_warning(NO_WARNING);
 
 	return new_brush;
 }

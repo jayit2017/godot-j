@@ -57,10 +57,19 @@ public:
 	};
 
 private:
+	enum CSGWarning {
+		NO_WARNING,
+		NON_MANIFOLD,
+		CSG_SET_NON_MANIFOLD,
+		CSG_MESH_NOT_ASSIGNED,
+		CSG_MESH_NON_MANIFOLD,
+	};
+
 	Operation operation = OPERATION_UNION;
 	CSGShape3D *parent_shape = nullptr;
 
 	CSGBrush *brush = nullptr;
+	CSGWarning brush_warning = NO_WARNING;
 
 	AABB node_aabb;
 
@@ -135,6 +144,7 @@ protected:
 
 public:
 	void get_csg_children_recursive(Vector<CSGShape3D *> &p_nodes);
+	void csg_push_warning(CSGWarning p_warning = NO_WARNING);
 	void rebuild_brush();
 	void brush_modified();
 	Dictionary get_csg_brush();
