@@ -56,7 +56,6 @@ public:
 
 	};
 
-private:
 	enum CSGWarning {
 		NO_WARNING,
 		NON_MANIFOLD,
@@ -64,6 +63,8 @@ private:
 		CSG_MESH_NOT_ASSIGNED,
 		CSG_MESH_NON_MANIFOLD,
 	};
+
+private:
 
 	Operation operation = OPERATION_UNION;
 	CSGShape3D *parent_shape = nullptr;
