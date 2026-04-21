@@ -65,7 +65,6 @@ public:
 	};
 
 private:
-
 	Operation operation = OPERATION_UNION;
 	CSGShape3D *parent_shape = nullptr;
 
