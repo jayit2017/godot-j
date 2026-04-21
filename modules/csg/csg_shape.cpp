@@ -1256,7 +1256,7 @@ void CSGShape3D::set_csg_brush(const Dictionary &p_brush_data) {
 
 	if (p_brush_data.has("ngons")) {
 		Vector<int> t_ngons = p_brush_data["ngons"];
-		if(t_ngons.size() != face_count) {
+		if (t_ngons.size() != face_count) {
 			WARN_PRINT("The number of elements in 'ngons' and 'vertices' should be the same. Invalid ngon data!");
 		} else {
 			n->add_ngons(t_ngons);
