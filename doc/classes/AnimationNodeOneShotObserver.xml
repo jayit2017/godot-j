@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="AnimationNodeOneShotObserver" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+	</brief_description>
+	<description>
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="resource_local_to_scene" type="bool" setter="set_local_to_scene" getter="is_local_to_scene" overrides="Resource" default="true" />
+	</members>
+	<signals>
+		<signal name="animation_node_event">
+			<param index="0" name="state" type="int" />
+			<description>
+			</description>
+		</signal>
+	</signals>
+	<constants>
+		<constant name="STATE_STARTED" value="0" enum="State">
+		</constant>
+		<constant name="STATE_FADEIN_FINISHED" value="1" enum="State">
+		</constant>
+		<constant name="STATE_FADEOUT_STARTED" value="2" enum="State">
+		</constant>
+		<constant name="STATE_FINISHED" value="3" enum="State">
+		</constant>
+	</constants>
+</class>

@@ -124,6 +124,31 @@ public:
 	AnimationNodeSync();
 };
 
+class AnimationNodeOneShotObserver : public Resource {
+	GDCLASS(AnimationNodeOneShotObserver, Resource);
+
+protected:
+	static void _bind_methods();
+
+public:
+	enum State {
+		STATE_STARTED,
+		STATE_FADEIN_FINISHED,
+		STATE_FADEOUT_STARTED,
+		STATE_FINISHED,
+	};
+
+	void notify(State state) {
+		emit_signal("animation_node_event", state);
+	}
+
+	AnimationNodeOneShotObserver() {
+		set_local_to_scene(true);
+	}
+};
+
+VARIANT_ENUM_CAST(AnimationNodeOneShotObserver::State);
+
 class AnimationNodeOneShot : public AnimationNodeSync {
 	GDCLASS(AnimationNodeOneShot, AnimationNodeSync);
 
@@ -156,9 +181,12 @@ private:
 	StringName request = PNAME("request");
 	StringName active = PNAME("active");
 	StringName internal_active = PNAME("internal_active");
+	StringName observer = PNAME("observer");
 	StringName fade_in_remaining = "fade_in_remaining";
 	StringName fade_out_remaining = "fade_out_remaining";
 	StringName time_to_restart = "time_to_restart";
+
+	void _check_and_notify_state_changes(AnimationNodeInstance &p_instance, bool p_prev_active, bool p_prev_internal_active, double p_prev_fade_in_remaining);
 
 protected:
 	static void _bind_methods();
