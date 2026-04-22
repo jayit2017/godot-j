@@ -1267,6 +1267,7 @@ void CSGShape3D::set_csg_brush(const Dictionary &p_brush_data) {
 
 	if (brush) {
 		memdelete(brush);
+		brush = nullptr;
 	}
 
 	{
@@ -1578,6 +1579,7 @@ void CSGShape3D::calculate_cylinder_map(const Vector<int> &p_faces, const Vector
 			n->faces.write[p].uvs[1] = Vector2(mir_x * v2.x, v2.z * p_scale.z);
 			n->faces.write[p].uvs[2] = Vector2(mir_x * v3.x, v3.z * p_scale.z);
 		} else {
+			// FIXME I can't think of a way to make this work. There are no seams, so it's either this or 2 mirrored sides.
 			float t_ang_1 = Vector2(v1.x, v1.z).normalized().angle() * flatten;
 			float t_ang_2 = Vector2(v2.x, v2.z).normalized().angle() * flatten;
 			float t_ang_3 = Vector2(v3.x, v3.z).normalized().angle() * flatten;
