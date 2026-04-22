@@ -3460,6 +3460,7 @@ void TextEdit::_update_ime_window_position() {
 	}
 	DisplayServer::get_singleton()->window_set_ime_active(true, wid);
 	Point2 pos = get_global_position() + get_caret_draw_pos();
+	pos.y -= TS->shaped_text_get_size(text.get_line_data(get_caret_line())->get_line_rid(get_caret_wrap_index())).y;
 	if (get_window()->get_embedder()) {
 		pos += get_viewport()->get_popup_base_transform().get_origin();
 	}
