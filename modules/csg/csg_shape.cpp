@@ -1113,14 +1113,13 @@ void CSGShape3D::csg_push_warning(CSGWarning p_warning) {
 }
 
 void CSGShape3D::rebuild_brush() {
-	// Now rebuild_brush() checks for is_inside_tree().
 	if (is_inside_tree()) {
 		_make_dirty();
 	}
 }
 
 void CSGShape3D::brush_modified() {
-	// This is an interface to _make_painted() since set_csg_brush() doesn't call it and that causes issues with undo.
+	// The method set_csg_brush() doesn't call _make_painted() and that causes issues with undo. This can be called at that point.
 	_make_painted();
 }
 
@@ -1559,6 +1558,7 @@ void CSGShape3D::calculate_cylinder_map(const Vector<int> &p_faces, const Vector
 		return;
 	}
 
+	float flatten = 1.0 / Math::PI;
 	// 3D goes bot to top while 2D goes top to bottom.
 	Transform2D p_rotation = Transform2D(Math::deg_to_rad(180.0), Vector2(0.0, 0.0));
 
@@ -1571,7 +1571,6 @@ void CSGShape3D::calculate_cylinder_map(const Vector<int> &p_faces, const Vector
 		Vector3 v3 = n->faces[p].vertices[2];
 
 		Plane ang(v1, v2, v3);
-		float flatten = 1.0 / Math::PI;
 		if (Math::abs(ang.normal.y) > 0.6) {
 			// Top and bottom faces.
 			float mir_x = ang.normal.x < 0.0 ? -p_scale.x : p_scale.x;
@@ -1579,10 +1578,12 @@ void CSGShape3D::calculate_cylinder_map(const Vector<int> &p_faces, const Vector
 			n->faces.write[p].uvs[1] = Vector2(mir_x * v2.x, v2.z * p_scale.z);
 			n->faces.write[p].uvs[2] = Vector2(mir_x * v3.x, v3.z * p_scale.z);
 		} else {
-			// FIXME I can't think of a way to make this work. There are no seams, so it's either this or 2 mirrored sides.
-			float t_ang_1 = Vector2(v1.x, v1.z).normalized().angle() * flatten;
-			float t_ang_2 = Vector2(v2.x, v2.z).normalized().angle() * flatten;
-			float t_ang_3 = Vector2(v3.x, v3.z).normalized().angle() * flatten;
+			// This calculates two mirrored sides and then mirrors one back.
+			float inv = ang.normal.z > 0.0 ? 1.0 : -1.0;
+			float t_ang_1 = Vector2(v1.x, v1.z * inv).normalized().angle() * flatten * inv;
+			float t_ang_2 = Vector2(v2.x, v2.z * inv).normalized().angle() * flatten * inv;
+			float t_ang_3 = Vector2(v3.x, v3.z * inv).normalized().angle() * flatten * inv;
+			// Correctly calculating `uv_scale` makes the code too complicated. Using `x` only.
 			n->faces.write[p].uvs[0] = p_rotation.xform(Vector2(t_ang_1 * p_scale.x, v1.y * p_scale.y));
 			n->faces.write[p].uvs[1] = p_rotation.xform(Vector2(t_ang_2 * p_scale.x, v2.y * p_scale.y));
 			n->faces.write[p].uvs[2] = p_rotation.xform(Vector2(t_ang_3 * p_scale.x, v3.y * p_scale.y));
@@ -1991,15 +1992,15 @@ Array CSGShape3D::get_meshes() const {
 
 PackedStringArray CSGShape3D::get_configuration_warnings() const {
 	PackedStringArray warnings = Node::get_configuration_warnings();
-	// We can make the errors more specific with `is_root_shape()`. Also, CSGCombiner3D will no longer raise a warning.
+	// We can make the errors more specific. Also, CSGCombiner3D will no longer raise a warning.
 	if (brush_warning == NON_MANIFOLD) {
 		warnings.push_back(RTR("This CSGShape3D has an empty shape.\nCSGShape3D empty shapes typically occur because the mesh is not manifold.\nA manifold mesh forms a solid object without gaps, holes, or loose edges.\nEach edge must be a member of exactly two faces."));
 	} else if (brush_warning == CSG_SET_NON_MANIFOLD) {
-		warnings.push_back(RTR("This CSGShape3D has an empty shape because `set_csg_brush` was called on it with a non-manifold mesh.\nA manifold mesh forms a solid object without gaps, holes, or loose edges.\nEach edge must be a member of exactly two faces."));
+		warnings.push_back(RTR("This CSGShape3D has an empty shape because `set_csg_brush` was called on it with a non-manifold mesh.\nA manifold mesh forms a solid object without gaps, holes, or loose edges.\nEach edge must be a member of exactly two faces.\nYou can press the `Rebuild` button on the top bar to reconstruct this node's shape using its node properties.\nThis node can not be saved with a non-manifold shape and will be automatically rebuilt the next time the scene loads."));
 	} else if (brush_warning == CSG_MESH_NOT_ASSIGNED) {
 		warnings.push_back(RTR("This CSGMesh3D has an empty shape because its `mesh` has not been set or is not valid."));
 	} else if (brush_warning == CSG_MESH_NON_MANIFOLD) {
-		warnings.push_back(RTR("This CSGMesh3D has an empty shape because the mesh is not manifold.\nA manifold mesh forms a solid object without gaps, holes, or loose edges.\nEach edge must be a member of exactly two faces."));
+		warnings.push_back(RTR("This CSGMesh3D has an empty shape because its `mesh` is not manifold.\nA manifold mesh forms a solid object without gaps, holes, or loose edges.\nEach edge must be a member of exactly two faces."));
 	}
 	return warnings;
 }
@@ -2146,6 +2147,21 @@ CSGBrush *CSGPrimitive3D::_create_brush_from_arrays(const Vector<Vector3> &p_ver
 	}
 	new_brush->build_from_faces(p_vertices, p_uv, p_smooth, p_materials, invert);
 	new_brush->add_ngons(p_ngons);
+
+	// Test if CSGBrush is manifold.
+	HashMap<int32_t, Ref<Material>> mesh_materials;
+	manifold::Manifold t_manifold;
+	_pack_manifold(new_brush, t_manifold, mesh_materials, this);
+	if (t_manifold.Status() != manifold::Manifold::Error::NoError) {
+		// We don't save a non-manifold brush so the warning triggers.
+		memdelete(new_brush);
+		csg_push_warning(CSG_MESH_NON_MANIFOLD);
+		update_configuration_warnings();
+		ERR_PRINT("CSGMesh3D brush is not manifold!");
+		return nullptr;
+	} else {
+		csg_push_warning(NO_WARNING);
+	}
 
 	return new_brush;
 }
