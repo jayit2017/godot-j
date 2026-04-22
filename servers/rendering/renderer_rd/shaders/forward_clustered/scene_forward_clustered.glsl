@@ -2083,9 +2083,9 @@ void fragment_shader(in SceneData scene_data) {
 					break;
 				}
 
-				reflection_process(reflection_index, vertex, ref_vec, normal, roughness, ambient_light, indirect_specular_light,
+				reflection_process(reflection_index, vertex, ref_vec, normal, roughness, ambient_light,
 #ifdef LIGHT_CLEARCOAT_USED
-						cc_specular_light, cc_ref_vec, mix(0.001, 0.1, clearcoat_roughness), cc_reflection_accum,
+						cc_ref_vec, mix(0.001, 0.1, clearcoat_roughness), cc_reflection_accum,
 #endif
 						ambient_accum, reflection_accum);
 			}
@@ -2097,6 +2097,9 @@ void fragment_shader(in SceneData scene_data) {
 
 		if (reflection_accum.a < 1.0) {
 			reflection_accum.rgb = indirect_specular_light * (1.0 - reflection_accum.a) + reflection_accum.rgb;
+#ifdef LIGHT_CLEARCOAT_USED
+			cc_reflection_accum.rgb = cc_specular_light * (1.0 - reflection_accum.a) + cc_reflection_accum.rgb;
+#endif
 		}
 
 		if (reflection_accum.a > 0.0) {
