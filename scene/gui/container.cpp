@@ -50,6 +50,7 @@ void Container::add_child_notify(Node *p_child) {
 	control->connect(SceneStringName(size_flags_changed), callable_mp(this, &Container::queue_sort));
 	control->connect(SceneStringName(minimum_size_changed), callable_mp(this, &Container::_child_minsize_changed));
 	control->connect(SceneStringName(maximum_size_changed), callable_mp(this, &Container::_child_minsize_changed));
+	control->connect("desired_size_changed", callable_mp(this, &Container::queue_sort));
 	control->connect(SceneStringName(visibility_changed), callable_mp(this, &Container::_child_minsize_changed));
 
 	update_minimum_size();
@@ -78,6 +79,7 @@ void Container::remove_child_notify(Node *p_child) {
 	control->disconnect(SceneStringName(size_flags_changed), callable_mp(this, &Container::queue_sort));
 	control->disconnect(SceneStringName(minimum_size_changed), callable_mp(this, &Container::_child_minsize_changed));
 	control->disconnect(SceneStringName(maximum_size_changed), callable_mp(this, &Container::_child_minsize_changed));
+	control->disconnect("desired_size_changed", callable_mp(this, &Container::queue_sort));
 	control->disconnect(SceneStringName(visibility_changed), callable_mp(this, &Container::_child_minsize_changed));
 
 	update_minimum_size();
@@ -106,12 +108,16 @@ void Container::fit_child_in_rect(RequiredParam<Control> rp_child, const Rect2 &
 	bool rtl = is_layout_rtl();
 	Size2 minsize = p_child->get_combined_minimum_size();
 	Size2 maxsize = p_child->get_combined_maximum_size();
+	Size2 desired = p_child->get_cached_desired_size();
 	Rect2 r = p_rect;
 	BitField<SizeFlags> h_size_flags = p_child->get_h_size_flags();
 	BitField<SizeFlags> v_size_flags = p_child->get_v_size_flags();
 
 	if (!h_size_flags.has_flag(SIZE_FILL)) {
 		float final_width = minsize.width;
+		if (h_size_flags.has_flag(SIZE_EXPAND) && desired.width > 0) {
+			final_width = MAX(final_width, MIN(desired.width, p_rect.size.width));
+		}
 		if (maxsize.width >= 0) {
 			final_width = MIN(final_width, maxsize.width);
 		}
@@ -127,6 +133,9 @@ void Container::fit_child_in_rect(RequiredParam<Control> rp_child, const Rect2 &
 
 	if (!v_size_flags.has_flag(SIZE_FILL)) {
 		float final_height = minsize.y;
+		if (v_size_flags.has_flag(SIZE_EXPAND) && desired.height > 0) {
+			final_height = MAX(final_height, MIN(desired.height, p_rect.size.height));
+		}
 		if (maxsize.height >= 0) {
 			final_height = MIN(final_height, maxsize.height);
 		}

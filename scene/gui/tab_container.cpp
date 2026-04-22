@@ -266,6 +266,7 @@ void TabContainer::_on_theme_changed() {
 		_repaint();
 	} else {
 		update_minimum_size();
+		update_desired_size();
 	}
 	queue_redraw();
 
@@ -933,6 +934,7 @@ void TabContainer::set_tab_disabled(int p_tab, bool p_disabled) {
 	tab_bar->set_tab_disabled(p_tab, p_disabled);
 
 	_update_margins();
+	update_desired_size();
 	if (!get_clip_tabs()) {
 		update_minimum_size();
 	}
@@ -958,6 +960,7 @@ void TabContainer::set_tab_hidden(int p_tab, bool p_hidden) {
 	child->hide();
 
 	_update_margins();
+	update_desired_size();
 	if (!get_clip_tabs()) {
 		update_minimum_size();
 	}
@@ -1046,6 +1049,28 @@ Size2 TabContainer::get_inner_combined_maximum_size() const {
 	return ms;
 }
 
+Size2 TabContainer::get_desired_size() const {
+	if (!tab_bar || !tabs_visible) {
+		return Container::get_desired_size();
+	}
+
+	Size2 desired_size = tab_bar->get_desired_size();
+	if (theme_cache.tabbar_style.is_valid()) {
+		desired_size.width += theme_cache.tabbar_style->get_margin(SIDE_LEFT) + theme_cache.tabbar_style->get_margin(SIDE_RIGHT);
+		desired_size.height += theme_cache.tabbar_style->get_margin(SIDE_TOP) + theme_cache.tabbar_style->get_margin(SIDE_BOTTOM);
+	}
+
+	if (get_popup()) {
+		desired_size.width += popup_button->get_minimum_size().x;
+	}
+
+	if (theme_cache.side_margin > 0 && get_tab_alignment() != TabBar::ALIGNMENT_CENTER &&
+			(get_tab_alignment() != TabBar::ALIGNMENT_RIGHT || !get_popup())) {
+		desired_size.width += theme_cache.side_margin;
+	}
+	return desired_size;
+}
+
 void TabContainer::_maximum_size_changed() {
 	if (!tab_bar) {
 		return;
@@ -1105,6 +1130,7 @@ void TabContainer::set_popup(Node *p_popup) {
 		popup_button->set_visible(popup != nullptr);
 		_update_margins();
 		update_minimum_size();
+		update_desired_size();
 	}
 }
 
@@ -1155,6 +1181,7 @@ void TabContainer::set_use_hidden_tabs_for_min_size(bool p_use_hidden_tabs) {
 
 	use_hidden_tabs_for_min_size = p_use_hidden_tabs;
 	update_minimum_size();
+	update_desired_size();
 }
 
 bool TabContainer::get_use_hidden_tabs_for_min_size() const {
