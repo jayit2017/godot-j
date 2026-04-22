@@ -1212,7 +1212,7 @@ void CSGShape3D::set_csg_brush(const Dictionary &p_brush_data) {
 	}
 
 	Vector<Vector3> faces = p_brush_data["vertices"];
-	ERR_FAIL_COND_MSG(faces.size() != face_count, "The number of elements in 'vertices' and 'material_id' should be the same.");
+	ERR_FAIL_COND_MSG((faces.size() / 3) != face_count, "The number of elements in 'vertices' should be 3 times the number of elements in 'material_id'.");
 
 	Vector<Vector2> uvs = p_brush_data["uvs"];
 	ERR_FAIL_COND_MSG(faces.size() != uvs.size(), "The number of elements in 'vertices' and 'uvs' should be the same.");
@@ -1257,7 +1257,7 @@ void CSGShape3D::set_csg_brush(const Dictionary &p_brush_data) {
 	if (p_brush_data.has("ngons")) {
 		Vector<int> t_ngons = p_brush_data["ngons"];
 		if (t_ngons.size() != face_count) {
-			WARN_PRINT("The number of elements in 'ngons' and 'vertices' should be the same. Invalid ngon data!");
+			WARN_PRINT("The number of elements in 'ngons' and 'material_id' should be the same. Invalid ngon data!");
 		} else {
 			n->add_ngons(t_ngons);
 		}
