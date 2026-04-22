@@ -125,12 +125,17 @@ public:
 		return (void *)_data;
 	}
 
-	_FORCE_INLINE_ operator String() const {
-		if (_data) {
-			return _data->name;
-		}
+	_FORCE_INLINE_ const String &string() const {
+		// Quick trick to avoid dereferencing unrelated memory:
+		// String is just a pointer. StringName is just a pointer.
+		// If _data is null, this is identical memory-wise to an empty String.
+		static_assert(sizeof(String) == sizeof(this));
+		static_assert(sizeof(String) == sizeof(void *));
+		return _data ? _data->name : *reinterpret_cast<const String *>(this);
+	}
 
-		return String();
+	_FORCE_INLINE_ operator const String &() const {
+		return string();
 	}
 
 	struct AlphCompare {
