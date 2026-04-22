@@ -3698,7 +3698,7 @@ static String _copy_keystore_to_temp(const String &p_keystore_path, const String
 #endif
 
 Error EditorExportPlatformAndroid::export_project_helper(const Ref<EditorExportPreset> &p_preset, bool p_debug, const String &p_path, int export_format, bool should_sign, BitField<EditorExportPlatform::DebugFlags> p_flags) {
-	ExportNotifier notifier(*this, p_preset, p_debug, p_path, p_flags);
+	ExportNotifier notifier(*this, p_preset, p_debug, p_flags);
 
 	const String base_dir = p_path.get_base_dir();
 	if (!DirAccess::exists(base_dir)) {
