@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="BBCodeMapping" inherits="Resource" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		A mapping of BBCode substitutions for [RichTextLabel]s.
+	</brief_description>
+	<description>
+		Takes a string and maps it to a set of bbcodes which can be used in a [RichTextLabel].
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+	<member name="mappings" type="Dictionary[String, String]" setter="set_mappings" getter="get_mappings" default="{}">
+		The mappings to be used in the RichTextLabel.
+		</member>
+	</members>
+	<constants>
+	</constants>
+</class>

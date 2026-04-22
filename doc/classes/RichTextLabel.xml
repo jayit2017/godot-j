@@ -731,6 +731,9 @@
 			The currently installed custom effects. This is an array of [RichTextEffect]s.
 			To add a custom effect, it's more convenient to use [method install_effect].
 		</member>
+		<member name="bbcode_mapping" type="BBCodeMapping" setter="set_bbcode_mapping" getter="get_bbcode_mapping">
+			A [BBCodeMapping] which can be used to make certain combinations of effects easier when used often.
+		</member>
 		<member name="deselect_on_focus_loss_enabled" type="bool" setter="set_deselect_on_focus_loss_enabled" getter="is_deselect_on_focus_loss_enabled" default="true">
 			If [code]true[/code], the selected text will be deselected when focus is lost.
 		</member>
