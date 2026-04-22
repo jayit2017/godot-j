@@ -48,15 +48,27 @@ void CSGShapeEditor::_node_removed(Node *p_node) {
 	if (p_node == node) {
 		node = nullptr;
 		options->hide();
+		hbox->hide();
 	}
 }
 
 void CSGShapeEditor::edit(CSGShape3D *p_csg_shape) {
 	node = p_csg_shape;
 	if (node) {
-		options->show();
+		hbox->show();
+		if (node->is_root_shape()) {
+			options->show();
+			cubemap_uvs->hide();
+			cylinder_uvs->hide();
+		} else {
+			options->hide();
+			cubemap_uvs->show();
+			cylinder_uvs->show();
+		}
+		rebuild_csg->show();
 	} else {
 		options->hide();
+		hbox->hide();
 	}
 }
 
@@ -152,6 +164,39 @@ void CSGShapeEditor::_create_baked_collision_shape() {
 	ur->commit_action();
 }
 
+void CSGShapeEditor::_rebuild_brush() {
+	EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
+	Dictionary dict = node->get_csg_brush();
+	ur->create_action(TTR("Rebuild CSG Brush"));
+	ur->add_do_method(node, "rebuild_brush");
+	ur->add_undo_method(node, "set_csg_brush", dict);
+	ur->add_undo_method(node, "brush_modified");
+	ur->commit_action();
+}
+
+void CSGShapeEditor::_makecubeuv() {
+	// This is just too practical to not have it as a button.
+	EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
+	Dictionary dict = node->get_csg_brush();
+	ur->create_action(TTR("Make Cube"));
+	// TODO Add a SpinBox to set uv_scale before pressing the button.
+	ur->add_do_method(node, "calculate_cube_map", node->get_all_csg_faces(), Vector3(1.0, 1.0, 1.0));
+	ur->add_undo_method(node, "set_csg_brush", dict);
+	ur->add_undo_method(node, "brush_modified");
+	ur->commit_action();
+}
+
+void CSGShapeEditor::_makecylinderuv() {
+	EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
+	Dictionary dict = node->get_csg_brush();
+	ur->create_action(TTR("Make Cylinder"));
+	// TODO Add a SpinBox to set uv_scale before pressing the button.
+	ur->add_do_method(node, "calculate_cylinder_map", node->get_all_csg_faces(), Vector3(1.0, 1.0, 1.0));
+	ur->add_undo_method(node, "set_csg_brush", dict);
+	ur->add_undo_method(node, "brush_modified");
+	ur->commit_action();
+}
+
 CSGShapeEditor::CSGShapeEditor() {
 	options = memnew(MenuButton);
 	options->hide();
@@ -168,6 +213,31 @@ CSGShapeEditor::CSGShapeEditor() {
 
 	err_dialog = memnew(AcceptDialog);
 	add_child(err_dialog);
+
+	hbox = memnew(HBoxContainer);
+	Node3DEditor::get_singleton()->add_control_to_menu_panel(hbox);
+	hbox->hide();
+
+	rebuild_csg = memnew(Button);
+	rebuild_csg->hide();
+	rebuild_csg->set_text(TTR("Rebuild"));
+	rebuild_csg->set_flat(false);
+	hbox->add_child(rebuild_csg);
+	rebuild_csg->connect(SceneStringName(pressed), callable_mp(this, &CSGShapeEditor::_rebuild_brush));
+
+	cubemap_uvs = memnew(Button);
+	cubemap_uvs->hide();
+	cubemap_uvs->set_text(TTR("Make cube uv"));
+	cubemap_uvs->set_flat(false);
+	hbox->add_child(cubemap_uvs);
+	cubemap_uvs->connect(SceneStringName(pressed), callable_mp(this, &CSGShapeEditor::_makecubeuv));
+
+	cylinder_uvs = memnew(Button);
+	cylinder_uvs->hide();
+	cylinder_uvs->set_text(TTR("Make cylinder uv"));
+	cylinder_uvs->set_flat(false);
+	hbox->add_child(cylinder_uvs);
+	cylinder_uvs->connect(SceneStringName(pressed), callable_mp(this, &CSGShapeEditor::_makecylinderuv));
 }
 
 ///////////
@@ -389,16 +459,71 @@ void CSGShape3DGizmoPlugin::redraw(EditorNode3DGizmo *p_gizmo) {
 	}
 
 	Vector<Vector3> lines;
-	lines.resize(faces.size() * 2);
-	{
-		const Vector3 *r = faces.ptr();
+	bool skip = cs->is_root_shape();
+	if (!skip) {
+		TypedArray<Vector<Vector3>> local_csg_faces = cs->get_csg_ngon_colliders();
+		if (local_csg_faces.is_empty()) {
+			skip = true;
+		}
+		Vector<Vector3> temp_edges;
+		for (int i = 0; i < local_csg_faces.size(); i++) {
+			Vector<Vector3> curr_ngon = local_csg_faces[i];
+			// Convert to lines.
+			if (curr_ngon.size() == 6) {
+				// Quad.
+				temp_edges.push_back(curr_ngon[0]);
+				temp_edges.push_back(curr_ngon[1]);
+				temp_edges.push_back(curr_ngon[1]);
+				temp_edges.push_back(curr_ngon[2]);
+				temp_edges.push_back(curr_ngon[3]);
+				temp_edges.push_back(curr_ngon[4]);
+				temp_edges.push_back(curr_ngon[4]);
+				temp_edges.push_back(curr_ngon[5]);
+			} else if (curr_ngon.size() > 6) {
+				// Since the only way to generate Ngons is through CSG building and they are always surrounded by quads, we just skip the ngons.
+				continue;
+			} else {
+				// Tris.
+				for (int j = 0; j < curr_ngon.size() / 3; j++) {
+					for (int k = 0; k < 3; k++) {
+						int k_n = (k + 1) % 3;
+						temp_edges.push_back(curr_ngon[j * 3 + k]);
+						temp_edges.push_back(curr_ngon[j * 3 + k_n]);
+					}
+				}
+			}
+		}
+		// Remove duplicated lines.
+		for (int i = 0; i < temp_edges.size() / 2; i++) {
+			bool found_edge = false;
+			for (int j = 0; j < lines.size() / 2; j++) {
+				if (temp_edges[i * 2].is_equal_approx(lines[j * 2]) && temp_edges[i * 2 + 1].is_equal_approx(lines[j * 2 + 1]) && temp_edges[i * 2].is_equal_approx(lines[j * 2 + 1]) && temp_edges[i * 2 + 1].is_equal_approx(lines[j * 2])) {
+					found_edge = true;
+					break;
+				}
+			}
 
-		for (int i = 0; i < lines.size(); i += 6) {
-			int f = i / 6;
-			for (int j = 0; j < 3; j++) {
-				int j_n = (j + 1) % 3;
-				lines.write[i + j * 2 + 0] = r[f * 3 + j];
-				lines.write[i + j * 2 + 1] = r[f * 3 + j_n];
+			if (!found_edge) {
+				lines.push_back(temp_edges[i * 2]);
+				lines.push_back(temp_edges[i * 2 + 1]);
+			}
+		}
+		if (lines.is_empty()) {
+			skip = true;
+		}
+	}
+	if (skip) {
+		lines.resize(faces.size() * 2);
+		{
+			const Vector3 *r = faces.ptr();
+
+			for (int i = 0; i < lines.size(); i += 6) {
+				int f = i / 6;
+				for (int j = 0; j < 3; j++) {
+					int j_n = (j + 1) % 3;
+					lines.write[i + j * 2 + 0] = r[f * 3 + j];
+					lines.write[i + j * 2 + 1] = r[f * 3 + j_n];
+				}
 			}
 		}
 	}
@@ -490,16 +615,12 @@ void CSGShape3DGizmoPlugin::redraw(EditorNode3DGizmo *p_gizmo) {
 
 void EditorPluginCSG::edit(Object *p_object) {
 	CSGShape3D *csg_shape = Object::cast_to<CSGShape3D>(p_object);
-	if (csg_shape && csg_shape->is_root_shape()) {
-		csg_shape_editor->edit(csg_shape);
-	} else {
-		csg_shape_editor->edit(nullptr);
-	}
+	csg_shape_editor->edit(csg_shape);
 }
 
 bool EditorPluginCSG::handles(Object *p_object) const {
 	CSGShape3D *csg_shape = Object::cast_to<CSGShape3D>(p_object);
-	return csg_shape && csg_shape->is_root_shape();
+	return csg_shape != nullptr;
 }
 
 EditorPluginCSG::EditorPluginCSG() {

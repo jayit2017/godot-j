@@ -34,6 +34,7 @@
 
 #include "editor/plugins/editor_plugin.h"
 #include "editor/scene/3d/node_3d_editor_gizmos.h"
+#include "scene/gui/box_container.h"
 #include "scene/gui/control.h"
 
 class AcceptDialog;
@@ -71,12 +72,21 @@ class CSGShapeEditor : public Control {
 
 	CSGShape3D *node = nullptr;
 	MenuButton *options = nullptr;
+	HBoxContainer *hbox = nullptr;
+	Button *rebuild_csg = nullptr;
+	Button *cubemap_uvs = nullptr;
+	Button *cylinder_uvs = nullptr;
+	// TODO Add a SpinBox to set uv_scale when applying uv.
 	AcceptDialog *err_dialog = nullptr;
 
 	void _menu_option(int p_option);
 
 	void _create_baked_mesh_instance();
 	void _create_baked_collision_shape();
+
+	void _rebuild_brush();
+	void _makecubeuv();
+	void _makecylinderuv();
 
 protected:
 	void _node_removed(Node *p_node);
