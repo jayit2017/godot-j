@@ -337,12 +337,17 @@ Ref<Resource> ResourceLoader::_load(const String &p_path, const String &p_origin
 void ResourceLoader::_run_load_task(void *p_userdata) {
 	ThreadLoadTask &load_task = *(ThreadLoadTask *)p_userdata;
 
+	bool wait = false;
 	{
 		MutexLock thread_load_lock(thread_load_mutex);
 		if (cleaning_tasks) {
 			load_task.status = THREAD_LOAD_FAILED;
 			return;
 		}
+		if (load_task.started_load) {
+			wait = true;
+		}
+		load_task.started_load = true;
 	}
 
 	ThreadLoadTask *curr_load_task_backup = curr_load_task;
@@ -361,6 +366,21 @@ void ResourceLoader::_run_load_task(void *p_userdata) {
 		}
 	}
 	// --
+
+	if (wait) {
+		// This task was already running, wait for the other thread to complete.
+		ThreadLoadStatus status;
+		do {
+			OS::get_singleton()->delay_usec(1000);
+			thread_load_mutex.lock();
+			status = load_task.status;
+			thread_load_mutex.unlock();
+		} while (status == THREAD_LOAD_IN_PROGRESS);
+
+		load_task.load_token->unreference();
+		curr_load_task = curr_load_task_backup;
+		return;
+	}
 
 	bool xl_remapped = false;
 	const String &remapped_path = _path_remap(load_task.local_path, &xl_remapped);
@@ -858,8 +878,29 @@ Ref<Resource> ResourceLoader::_load_complete_inner(LoadToken &p_load_token, Erro
 					// resource loading that means that the task to wait for can be restarted here to break the
 					// cycle, with as much recursion into this process as needed.
 					// When the stack is eventually unrolled, the original load will have been notified to go on.
+					bool restart = false;
+					{
+						MutexLock thread_load_lock(thread_load_mutex);
+						// Only actually re-submit the load if we are not already loading.
+						if (!load_task.started_load) {
+							restart = true;
+						}
+					}
+
 					load_task.load_token->reference();
-					_run_load_task(&load_task);
+					if (restart) {
+						_run_load_task(&load_task);
+					} else {
+						// Wait for the already running thread to complete.
+						ThreadLoadStatus status;
+						do {
+							OS::get_singleton()->delay_usec(1000);
+							p_thread_load_lock.temp_relock();
+							status = load_task.status;
+							p_thread_load_lock.temp_unlock();
+						} while (status == THREAD_LOAD_IN_PROGRESS);
+						load_task.load_token->unreference();
+					}
 				}
 
 				p_thread_load_lock.temp_relock();
