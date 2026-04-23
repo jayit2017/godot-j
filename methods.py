@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Generator, TextIO, cast
 
 from misc.utility.color import print_error, print_info, print_warning
-from platform_methods import detect_arch
+from platform_methods import detect_arch, is_bsd
 
 # Get the "Godot" folder name ahead of time
 base_folder = Path(__file__).resolve().parent
@@ -1097,13 +1097,7 @@ def generate_vs_project(env, original_args, project_name="godot"):
     host_arch = detect_arch()
 
     host_platform = "windows"
-    if (
-        sys.platform.startswith("linux")
-        or sys.platform.startswith("dragonfly")
-        or sys.platform.startswith("freebsd")
-        or sys.platform.startswith("netbsd")
-        or sys.platform.startswith("openbsd")
-    ):
+    if sys.platform.startswith("linux") or is_bsd():
         host_platform = "linuxbsd"
     elif sys.platform == "darwin":
         host_platform = "macos"
