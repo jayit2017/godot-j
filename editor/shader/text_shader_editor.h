@@ -63,6 +63,7 @@ private:
 	Label *error_label = nullptr;
 	Button *goto_button = nullptr;
 	Button *delete_button = nullptr;
+	Panel *panel = nullptr;
 	MarginContainer *surface_container = nullptr;
 	MaterialEditor *surface = nullptr;
 	Ref<ShaderMaterial> shader_material;
@@ -86,6 +87,9 @@ private:
 	void _show_error(const String &p_error);
 	void _goto_pressed();
 	void _delete_pressed();
+	void _on_hover_enter();
+	void _on_hover_exit();
+	void _on_resize();
 	Ref<ShaderMaterial> _get_source_material() const;
 
 protected:
@@ -97,7 +101,8 @@ public:
 	void show_shader_compile_error();
 	void recompile(const String &p_code);
 	void sync_shader_parameters();
-	MarginContainer *get_surface_container() const;
+	void update_index_color(const Color &p_color);
+	Panel *get_panel_container() const;
 
 	TextShaderPreview();
 };
@@ -227,6 +232,7 @@ class TextShaderEditor : public ShaderEditor {
 	};
 
 	HBoxContainer *menu_bar_hbox = nullptr;
+	PanelContainer *preview_panel = nullptr;
 	VBoxContainer *preview_box = nullptr;
 	MenuButton *edit_menu = nullptr;
 	MenuButton *search_menu = nullptr;
@@ -271,6 +277,10 @@ class TextShaderEditor : public ShaderEditor {
 	bool trim_trailing_whitespace_on_save = false;
 	bool trim_final_newlines_on_save = false;
 	bool pending_update_shader_previews = false;
+
+private:
+	Button *update_params_btn = nullptr;
+	Button *remove_all_btn = nullptr;
 
 protected:
 	void _notification(int p_what);

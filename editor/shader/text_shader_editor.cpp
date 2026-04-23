@@ -46,8 +46,10 @@
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/3d/mesh_instance_3d.h"
+#include "scene/gui/color_rect.h"
 #include "scene/gui/split_container.h"
 #include "scene/resources/sky.h"
+#include "scene/resources/style_box_flat.h"
 #include "servers/display/display_server.h"
 #include "servers/rendering/rendering_server.h"
 #include "servers/rendering/shader_preprocessor.h"
@@ -113,23 +115,47 @@ void TextShaderPreviewLineLayer::_notification(int p_what) {
 		} break;
 		case NOTIFICATION_DRAW: {
 			const Rect2i visible_rect = scroll_container->get_global_rect();
+			RenderingServer::get_singleton()->canvas_item_set_custom_rect(
+					get_canvas_item(), true,
+					Rect2(get_global_transform().affine_inverse().xform(Vector2(visible_rect.position)), visible_rect.size + Vector2(1000, 0)));
+			RenderingServer::get_singleton()->canvas_item_set_clip(get_canvas_item(), true);
 
-			for (const KeyValue<int, TextShaderPreview *> &E : *previews) {
-				const Control *surface_container = E.value->get_surface_container();
-
-				Point2 start_pos = surface_container->get_global_position() + surface_container->get_size() * Point2(1.0, 0.5) + Point2(1.0, 0.0) * EDSCALE;
-				if (!visible_rect.has_point(start_pos)) {
-					continue;
+			int total_gutter_width = 0;
+			for (int i = 0; i < code_editor->get_gutter_count() - 1; i++) {
+				if (code_editor->is_gutter_drawn(i)) {
+					total_gutter_width += code_editor->get_gutter_width(i);
 				}
+			}
+			total_gutter_width += 6 * EDSCALE;
 
+			int current_caret_line = code_editor->get_caret_line();
+			int idx = 0;
+			for (const KeyValue<int, TextShaderPreview *> &E : *previews) {
+				idx++;
+				const Control *panel_container = E.value->get_panel_container();
+
+				float base_alpha = (idx % 2 == 0) ? 0.1 : 0.05;
+				float alpha = (E.key == current_caret_line) ? 0.2 : base_alpha;
+				const Color polygon_color = Color(line_color.r, line_color.g, line_color.b, alpha);
+
+				E.value->update_index_color(polygon_color);
+
+				Point2 start_pos = panel_container->get_global_position() + panel_container->get_size() * Point2(1.0, 0.5);
 				Point2i end_pos = code_editor->get_pos_at_line_column(E.key, 0);
 				if (end_pos.x == -1) {
 					continue;
 				}
 				end_pos.y -= code_editor->get_line_height() / 2;
-				end_pos.x = code_editor->get_line_start_margin() + code_editor->get_gutter_width(0) / 2.0;
-
-				draw_line(start_pos, code_editor->get_global_position() + end_pos, line_color, EDSCALE, true);
+				end_pos.x = 0;
+				const float half_line_height = code_editor->get_line_height() / 2.0;
+				const float half_preview_height = panel_container->get_size().y / 2.0;
+				const Point2 base_top = start_pos + Point2(0.0, -half_preview_height);
+				const Point2 base_bottom = start_pos + Point2(0.0, half_preview_height);
+				const Point2 tip_top = code_editor->get_global_position() + Point2(end_pos.x, end_pos.y - half_line_height);
+				const Point2 tip_top_ext = code_editor->get_global_position() + Point2(end_pos.x + total_gutter_width, end_pos.y - half_line_height);
+				const Point2 tip_bottom = code_editor->get_global_position() + Point2(end_pos.x, end_pos.y + half_line_height);
+				const Point2 tip_bottom_ext = code_editor->get_global_position() + Point2(end_pos.x + total_gutter_width, end_pos.y + half_line_height);
+				draw_polygon({ base_top, base_bottom, tip_bottom, tip_bottom_ext, tip_top_ext, tip_top }, { polygon_color, polygon_color, polygon_color, polygon_color, polygon_color, polygon_color });
 			}
 		} break;
 	}
@@ -141,6 +167,7 @@ void TextShaderPreviewLineLayer::set_previews(HashMap<int, TextShaderPreview *> 
 
 void TextShaderPreviewLineLayer::set_code_editor(CodeEdit *p_code_editor) {
 	code_editor = p_code_editor;
+	code_editor->connect("caret_changed", callable_mp((CanvasItem *)this, &CanvasItem::queue_redraw));
 }
 
 void TextShaderPreviewLineLayer::set_scroll_container(ScrollContainer *p_scroll_container) {
@@ -226,10 +253,6 @@ HashMap<String, String> TextShaderPreview::builtin_canvas_types = {
 };
 
 TextShaderPreview::TextShaderPreview() {
-	surface_container = memnew(MarginContainer);
-	surface_container->set_custom_minimum_size(Size2(150, 150) * EDSCALE);
-	add_child(surface_container);
-
 	env.instantiate();
 	Ref<Sky> sky = memnew(Sky);
 	env->set_sky(sky);
@@ -237,40 +260,126 @@ TextShaderPreview::TextShaderPreview() {
 	env->set_ambient_source(Environment::AMBIENT_SOURCE_SKY);
 	env->set_reflection_source(Environment::REFLECTION_SOURCE_SKY);
 
+	shader_material.instantiate();
+
+	panel = memnew(Panel);
+	add_child(panel);
+	panel->set_custom_minimum_size(Size2(120, 120) * EDSCALE);
+	panel->connect(SceneStringName(resized), callable_mp(this, &TextShaderPreview::_on_resize));
+
+	Control *surface_hover = memnew(Control);
+	surface_hover->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
+	surface_hover->set_size(Size2(32, 0) * EDSCALE);
+	surface_hover->connect(SceneStringName(mouse_entered), callable_mp(this, &TextShaderPreview::_on_hover_enter));
+	surface_hover->connect(SceneStringName(mouse_exited), callable_mp(this, &TextShaderPreview::_on_hover_exit));
+	panel->add_child(surface_hover);
+
+	delete_button = memnew(Button);
+	delete_button->set_theme_type_variation("FlatMenuButton");
+	delete_button->set_icon_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	delete_button->set_custom_minimum_size(Size2(32, 32) * EDSCALE);
+	delete_button->set_anchors_and_offsets_preset(Control::PRESET_TOP_RIGHT);
+	delete_button->set_anchor_and_offset(SIDE_LEFT, 1.0, -32 * EDSCALE);
+	delete_button->set_anchor_and_offset(SIDE_TOP, 0.0, 0);
+	delete_button->set_anchor_and_offset(SIDE_RIGHT, 1.0, 0);
+	delete_button->set_anchor_and_offset(SIDE_BOTTOM, 0.0, 32 * EDSCALE);
+	delete_button->connect(SceneStringName(pressed), callable_mp(this, &TextShaderPreview::_delete_pressed));
+	delete_button->hide();
+	delete_button->set_mouse_filter(Control::MOUSE_FILTER_PASS);
+	surface_hover->add_child(delete_button);
+
+	goto_button = memnew(Button);
+	goto_button->set_theme_type_variation("FlatMenuButton");
+	goto_button->set_icon_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	goto_button->set_custom_minimum_size(Size2(32, 32) * EDSCALE);
+	goto_button->set_anchors_and_offsets_preset(Control::PRESET_CENTER_RIGHT);
+	goto_button->set_anchor_and_offset(SIDE_LEFT, 1.0, -32 * EDSCALE);
+	goto_button->set_anchor_and_offset(SIDE_TOP, 0.5, -16 * EDSCALE);
+	goto_button->set_anchor_and_offset(SIDE_RIGHT, 1.0, 0);
+	goto_button->set_anchor_and_offset(SIDE_BOTTOM, 0.5, 16 * EDSCALE);
+	goto_button->connect(SceneStringName(pressed), callable_mp(this, &TextShaderPreview::_goto_pressed));
+	goto_button->hide();
+	goto_button->set_mouse_filter(Control::MOUSE_FILTER_PASS);
+	surface_hover->add_child(goto_button);
+
+	surface_container = memnew(MarginContainer);
+	surface_container->set_mouse_filter(Control::MOUSE_FILTER_PASS);
+	surface_container->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
+	surface_container->connect(SceneStringName(mouse_entered), callable_mp(this, &TextShaderPreview::_on_hover_enter));
+	surface_container->connect(SceneStringName(mouse_exited), callable_mp(this, &TextShaderPreview::_on_hover_exit));
+	panel->add_child(surface_container);
+
+	ColorRect *black_bg = memnew(ColorRect);
+	black_bg->set_color(Color(0, 0, 0, 1)); // Opaque to host MaterialEditor's transparent background.
+	black_bg->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
+	surface_container->add_child(black_bg);
+
 	surface = memnew(MaterialEditor);
+
+	surface = memnew(MaterialEditor);
+	surface->set_mouse_filter(Control::MOUSE_FILTER_PASS);
+	surface->set_autohide_buttons(true);
 	surface_container->add_child(surface);
 
 	error_label = memnew(Label);
-	error_label->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
-	error_label->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
 	error_label->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
 	error_label->set_v_size_flags(SIZE_EXPAND_FILL);
+	error_label->set_clip_text(true);
 	error_label->hide();
 	surface_container->add_child(error_label);
+}
 
-	HBoxContainer *buttons_hbox = memnew(HBoxContainer);
-	add_child(buttons_hbox);
+void TextShaderPreview::_on_hover_enter() {
+	delete_button->show();
+	goto_button->show();
+}
 
-	goto_button = memnew(Button);
-	goto_button->connect(SceneStringName(pressed), callable_mp(this, &TextShaderPreview::_goto_pressed));
-	goto_button->set_h_size_flags(SIZE_EXPAND_FILL);
-	buttons_hbox->add_child(goto_button);
+void TextShaderPreview::_on_hover_exit() {
+	delete_button->hide();
+	goto_button->hide();
+}
 
-	delete_button = memnew(Button);
-	delete_button->connect(SceneStringName(pressed), callable_mp(this, &TextShaderPreview::_delete_pressed));
-	buttons_hbox->add_child(delete_button);
+void TextShaderPreview::_on_resize() {
+	float w = panel->get_size().x;
+	Size2 new_min = Size2(120 * EDSCALE, w);
+	if (panel->get_custom_minimum_size() != new_min) {
+		panel->set_custom_minimum_size(new_min);
+	}
+}
 
-	shader_material.instantiate();
+void TextShaderPreview::update_index_color(const Color &p_color) {
+	Ref<StyleBoxFlat> style = memnew(StyleBoxFlat);
+	style->set_bg_color(p_color);
+	panel->add_theme_style_override(SceneStringName(panel), style);
 }
 
 void TextShaderPreview::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_THEME_CHANGED: {
 			error_label->add_theme_color_override(SceneStringName(font_color), get_theme_color(SNAME("error_color"), EditorStringName(Editor)));
-			delete_button->set_button_icon(get_editor_theme_icon(SNAME("Close")));
-		} break;
-		case NOTIFICATION_TRANSLATION_CHANGED: {
-			goto_button->set_text(vformat(TTR("Go to Line %d"), line + 1));
+
+			surface_container->add_theme_constant_override("margin_left", 0 * EDSCALE);
+			surface_container->add_theme_constant_override("margin_right", 0 * EDSCALE);
+			surface_container->add_theme_constant_override("margin_top", 0 * EDSCALE);
+			surface_container->add_theme_constant_override("margin_bottom", 0 * EDSCALE);
+
+			delete_button->set_button_icon(get_editor_theme_icon(SNAME("GuiClose")));
+
+			goto_button->add_theme_font_override(SceneStringName(font), get_theme_font(SNAME("source"), EditorStringName(EditorFonts)));
+			goto_button->add_theme_font_size_override(SceneStringName(font_size), Math::round(12 * EDSCALE));
+
+			Ref<StyleBoxFlat> sq_hover = get_theme_stylebox(SceneStringName(hover), "FlatMenuButton")->duplicate();
+			sq_hover->set_corner_radius_all(0);
+			Ref<StyleBoxFlat> sq_pressed = get_theme_stylebox(SceneStringName(pressed), "FlatMenuButton")->duplicate();
+			sq_pressed->set_corner_radius_all(0);
+			Ref<StyleBoxFlat> sq_hover_pressed = get_theme_stylebox("hover_pressed", "FlatMenuButton")->duplicate();
+			sq_hover_pressed->set_corner_radius_all(0);
+
+			for (Button *btn : { delete_button, goto_button }) {
+				btn->add_theme_style_override(SceneStringName(hover), sq_hover);
+				btn->add_theme_style_override(SceneStringName(pressed), sq_pressed);
+				btn->add_theme_style_override("hover_pressed", sq_hover_pressed);
+			}
 		} break;
 	}
 }
@@ -560,14 +669,14 @@ void TextShaderPreview::sync_shader_parameters() {
 	}
 }
 
-MarginContainer *TextShaderPreview::get_surface_container() const {
-	return surface_container;
+Panel *TextShaderPreview::get_panel_container() const {
+	return panel;
 }
 
 void TextShaderPreview::set_shader_code(const String &p_code, int p_line, bool p_in_comment) {
 	line = p_line;
 	in_comment = p_in_comment;
-	goto_button->set_text(vformat(TTR("Go to Line %d"), line + 1));
+	goto_button->set_text(itos(line + 1));
 
 	String shader_type = ShaderLanguage::get_shader_type(p_code);
 	bool mode_3d = shader_type == "spatial";
@@ -581,7 +690,7 @@ void TextShaderPreview::set_shader_code(const String &p_code, int p_line, bool p
 	String enclosing_function = _get_enclosing_function(lines, p_line);
 
 	if (enclosing_function != "fragment") {
-		_show_error(TTRC("Preview only supports assignments in the `fragment()` function."));
+		_show_error(TTRC("Selected line not in `fragment()` function."));
 		return;
 	}
 
@@ -595,7 +704,7 @@ void TextShaderPreview::set_shader_code(const String &p_code, int p_line, bool p
 	int end;
 
 	if (in_comment || !_find_statement(lines, p_line, var_name, start, end)) {
-		_show_error(TTRC("The selected line needs to be an assignment."));
+		_show_error(TTRC("Selected line needs to be an assignment."));
 		return;
 	}
 
@@ -1540,6 +1649,15 @@ void TextShaderEditor::_notification(int p_what) {
 
 		case NOTIFICATION_THEME_CHANGED: {
 			site_search->set_button_icon(get_editor_theme_icon(SNAME("ExternalLink")));
+
+			Ref<StyleBoxFlat> tab_style = get_theme_stylebox(SNAME("tab_selected"), "TabBar");
+			Ref<StyleBoxFlat> preview_style = memnew(StyleBoxFlat);
+			preview_style->set_bg_color(get_theme_color(SNAME("dark_color_1"), EditorStringName(Editor)));
+			preview_style->set_corner_radius_all(tab_style->get_corner_radius(CORNER_TOP_LEFT));
+			preview_panel->add_theme_style_override(SceneStringName(panel), preview_style);
+
+			update_params_btn->set_button_icon(get_editor_theme_icon(SNAME("Reload")));
+			remove_all_btn->set_button_icon(get_editor_theme_icon(SNAME("Remove")));
 		} break;
 
 		case NOTIFICATION_APPLICATION_FOCUS_IN: {
@@ -1874,13 +1992,13 @@ void TextShaderEditor::_update_shader_previews() {
 		}
 	}
 
-	code_editor->redraw_preview_lines();
-
 	if (!found) {
 		preview_box->hide();
 		return;
 	}
 	preview_box->show();
+
+	preview_timer->start();
 }
 
 void TextShaderEditor::_update_bookmark_list() {
@@ -2115,32 +2233,60 @@ TextShaderEditor::TextShaderEditor() {
 	menu_bar_hbox->add_theme_style_override(SceneStringName(panel), EditorNode::get_singleton()->get_editor_theme()->get_stylebox(SNAME("ScriptEditorPanel"), EditorStringName(EditorStyles)));
 
 	HSplitContainer *main_box = memnew(HSplitContainer);
+	main_box->add_theme_constant_override("separation", 0);
+	main_box->connect("dragged", callable_mp(code_editor, &ShaderTextEditor::redraw_preview_lines).unbind(1));
 	main_box->set_h_size_flags(SIZE_EXPAND_FILL);
 	main_box->set_v_size_flags(SIZE_EXPAND_FILL);
 
 	preview_box = memnew(VBoxContainer);
-	preview_box->set_v_size_flags(SIZE_EXPAND_FILL);
 	preview_box->hide();
 
-	Button *update_params_btn = memnew(Button);
-	update_params_btn->set_text(TTRC("Update Parameters"));
-	preview_box->add_child(update_params_btn);
-	update_params_btn->connect(SceneStringName(pressed), callable_mp(code_editor, &ShaderTextEditor::update_parameters));
-	update_params_btn->set_tooltip_text(TTRC("Updates shader parameters in previews to match the values in the current `ShaderMaterial` inspector."));
+	preview_panel = memnew(PanelContainer);
+	preview_panel->set_v_size_flags(SIZE_EXPAND_FILL);
+	preview_box->add_child(preview_panel);
 
 	preview_sbox = memnew(ScrollContainer);
-	preview_sbox->set_v_size_flags(SIZE_EXPAND_FILL);
 	preview_sbox->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);
 	preview_sbox->get_v_scroll_bar()->connect(SceneStringName(value_changed), callable_mp(code_editor, &ShaderTextEditor::redraw_preview_lines).unbind(1));
-	preview_sbox->set_vertical_scroll_mode(ScrollContainer::SCROLL_MODE_RESERVE);
+	preview_sbox->set_vertical_scroll_mode(ScrollContainer::SCROLL_MODE_AUTO);
 	code_editor->get_preview_line_layer()->set_scroll_container(preview_sbox);
+	preview_panel->add_child(preview_sbox);
+
+	HSplitContainer *preview_hbox = memnew(HSplitContainer);
+	preview_hbox->set_v_size_flags(SIZE_EXPAND_FILL);
+	preview_hbox->set_h_size_flags(SIZE_EXPAND_FILL);
+	preview_sbox->add_child(preview_hbox);
 
 	VBoxContainer *preview_vbox = memnew(VBoxContainer);
+	preview_vbox->add_theme_constant_override("separation", 0);
 	preview_vbox->connect(SceneStringName(sort_children), callable_mp(code_editor, &ShaderTextEditor::redraw_preview_lines));
-	preview_vbox->set_h_size_flags(SIZE_EXPAND_FILL);
 	code_editor->set_preview_box(preview_vbox);
-	preview_sbox->add_child(preview_vbox);
-	preview_box->add_child(preview_sbox);
+	preview_hbox->add_child(preview_vbox);
+
+	Control *extended_gutter = memnew(Control);
+	extended_gutter->set_custom_minimum_size(Size2(29 * EDSCALE, 0));
+	extended_gutter->set_h_size_flags(SIZE_EXPAND_FILL);
+	extended_gutter->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	preview_hbox->add_child(extended_gutter);
+
+	HBoxContainer *tools_row = memnew(HBoxContainer);
+	tools_row->set_custom_minimum_size(Size2(0, 24 * EDSCALE)); // To match code editor's.
+	preview_box->add_child(tools_row);
+
+	update_params_btn = memnew(Button);
+	update_params_btn->set_text(TTRC("Update"));
+	update_params_btn->set_h_size_flags(SIZE_EXPAND_FILL);
+	update_params_btn->set_theme_type_variation("FlatMenuButton");
+	update_params_btn->connect(SceneStringName(pressed), callable_mp(code_editor, &ShaderTextEditor::update_parameters));
+	update_params_btn->set_tooltip_text(TTRC("Update shader parameters in previews to match the values in the current ShaderMaterial inspector."));
+	tools_row->add_child(update_params_btn);
+
+	remove_all_btn = memnew(Button);
+	remove_all_btn->set_theme_type_variation("FlatMenuButton");
+	remove_all_btn->connect(SceneStringName(pressed), callable_mp(this, &TextShaderEditor::_menu_option).bind(PREVIEW_REMOVE_ALL));
+	remove_all_btn->set_tooltip_text(TTRC("Remove all line shader previews."));
+	tools_row->add_child(remove_all_btn);
+
 	main_box->add_child(preview_box);
 	main_box->add_child(code_editor);
 
