@@ -378,6 +378,7 @@ void NavMap3D::_build_iteration() {
 	uint32_t region_id_count = 0;
 	uint32_t link_id_count = 0;
 
+	// The dirty children got their iterations built beforehand, so they are ready to be processed:
 	for (NavRegion3D *region : regions) {
 		const Ref<NavRegionIteration3D> region_iteration = region->get_iteration();
 		next_map_iteration.region_iterations[region_id_count++] = region_iteration;
@@ -434,8 +435,18 @@ void NavMap3D::sync() {
 	performance_data.pm_link_count = links.size();
 	performance_data.pm_obstacle_count = obstacles.size();
 
+	int area_count = 0;
+	for (NavRegion3D *region : regions) {
+		Ref<NavigationMesh> navmesh = region->get_navigation_mesh();
+		if (navmesh.is_valid()) {
+			area_count += navmesh->get_area_ids().size();
+		}
+	}
+	performance_data.pm_area_count = area_count;
+
 	_sync_async_tasks();
 
+	// All dirty children (regions, navlinks) should build their iteration.
 	_sync_dirty_map_update_requests();
 
 	if (iteration_dirty && !iteration_building && !iteration_ready) {
@@ -770,10 +781,38 @@ void NavMap3D::_sync_dirty_map_update_requests() {
 	// If entire map settings changed make all regions dirty.
 	if (map_settings_dirty) {
 		for (NavRegion3D *region : regions) {
-			region->scratch_polygons();
+			if (!region->is_iteration_dirty()) {
+				region->scratch_polygons();
+			}
 		}
 		iteration_dirty = true;
 	}
+
+	// Sync NavAreas: needs to happen before region, because region's navmesh polygon meta data needs to be updated in region->sync().
+	// RWLockWrite write_lock_areas(sync_dirty_requests.areas.rwlock);
+	// for (SelfList<NavArea3D> *element = sync_dirty_requests.areas.list.first(); element; element = element->next()) {
+	// 	bool requires_map_update = element->self()->sync();
+	// 	if (requires_map_update) {
+	// 		print_line("requires_map_update");
+	// 		RID region_rid = element->self()->get_region();
+	// 		print_line("look for region: ", region_rid.get_id());
+	// 		// NOTE: Area id is only unique per navmesh/region.
+	// 		for (NavRegion3D *region : regions) {
+	// 			if (region->get_self() != region_rid) {
+	// 				print_line("wrong region: ", region->get_self().get_id());
+	// 				continue;
+	// 			}
+	// 			print_line("region found");
+	// 			if (!region->is_iteration_dirty()) {
+	// 				region->scratch_polygons();
+	// 				print_line("mark map dirty");
+	// 			}
+	// 			break;
+	// 		}
+	// 		iteration_dirty = true;
+	// 	}
+	// }
+	// sync_dirty_requests.areas.list.clear();
 
 	// Sync NavRegions.
 	RWLockWrite write_lock_regions(sync_dirty_requests.regions.rwlock);

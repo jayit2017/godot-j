@@ -46,13 +46,22 @@ struct NavRegionIterationBuild3D {
 	Vector3 map_cell_size;
 	Transform3D region_transform;
 
+	// An iteration of class NavigationMesh:
 	struct NavMeshData {
 		Vector<Vector3> vertices;
 		Vector<Vector<int>> polygons;
+		Vector<uint32_t> polygons_meta; // Will be stored in `Nav3D::Polygon` later on.
+		Vector<uint16_t> area_ids; // FIXME: might not be needed. Delete in that case.
+		Vector<uint32_t> area_navlayers; // Holds the changes that need to be written to polygons_meta.
+		Vector<Vector<int>> area_indices;
 
 		void clear() {
 			vertices.clear();
 			polygons.clear();
+			polygons_meta.clear();
+			area_ids.clear();
+			area_navlayers.clear();
+			area_indices.clear();
 		}
 	} navmesh_data;
 
@@ -76,7 +85,7 @@ public:
 	Transform3D transform;
 	real_t surface_area = 0.0;
 	AABB bounds;
-	LocalVector<Nav3D::ConnectableEdge> external_edges;
+	LocalVector<Nav3D::ConnectableEdge> external_edges; // Not connected to any other edge, yet!
 
 	const Transform3D &get_transform() const { return transform; }
 	real_t get_surface_area() const { return surface_area; }

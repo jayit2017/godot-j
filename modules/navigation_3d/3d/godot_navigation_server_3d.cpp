@@ -461,6 +461,7 @@ Transform3D GodotNavigationServer3D::region_get_transform(RID p_region) const {
 	return region->get_transform();
 }
 
+#ifndef DISABLE_DEPRECATED
 COMMAND_2(region_set_enter_cost, RID, p_region, real_t, p_enter_cost) {
 	NavRegion3D *region = region_owner.get_or_null(p_region);
 	ERR_FAIL_NULL(region);
@@ -490,6 +491,7 @@ real_t GodotNavigationServer3D::region_get_travel_cost(RID p_region) const {
 
 	return region->get_travel_cost();
 }
+#endif // DISABLE_DEPRECATED
 
 COMMAND_2(region_set_owner_id, RID, p_region, ObjectID, p_owner_id) {
 	NavRegion3D *region = region_owner.get_or_null(p_region);
@@ -528,6 +530,20 @@ uint32_t GodotNavigationServer3D::region_get_navigation_layers(RID p_region) con
 	ERR_FAIL_NULL_V(region, 0);
 
 	return region->get_navigation_layers();
+}
+
+void GodotNavigationServer3D::region_set_areas_navigation_layers(RID p_region, uint16_t p_area, uint32_t p_navigation_layers) {
+	NavRegion3D *region = region_owner.get_or_null(p_region);
+	ERR_FAIL_NULL(region);
+
+	region->set_areas_navigation_layers(p_area, p_navigation_layers);
+}
+
+uint32_t GodotNavigationServer3D::region_get_areas_navigation_layers(RID p_region, uint16_t p_area) const {
+	NavRegion3D *region = region_owner.get_or_null(p_region);
+	ERR_FAIL_NULL_V(region, 0);
+
+	return region->get_areas_navigation_layers(p_area);
 }
 
 COMMAND_2(region_set_navigation_mesh, RID, p_region, Ref<NavigationMesh>, p_navigation_mesh) {
@@ -722,6 +738,7 @@ Vector3 GodotNavigationServer3D::link_get_end_position(RID p_link) const {
 	return link->get_end_position();
 }
 
+#ifndef DISABLE_DEPRECATED
 COMMAND_2(link_set_enter_cost, RID, p_link, real_t, p_enter_cost) {
 	NavLink3D *link = link_owner.get_or_null(p_link);
 	ERR_FAIL_NULL(link);
@@ -749,6 +766,7 @@ real_t GodotNavigationServer3D::link_get_travel_cost(const RID p_link) const {
 
 	return link->get_travel_cost();
 }
+#endif // DISABLE_DEPRECATED
 
 COMMAND_2(link_set_owner_id, RID, p_link, ObjectID, p_owner_id) {
 	NavLink3D *link = link_owner.get_or_null(p_link);
@@ -1403,6 +1421,7 @@ void GodotNavigationServer3D::physics_process(double p_delta_time) {
 	int _new_pm_edge_connection_count = 0;
 	int _new_pm_edge_free_count = 0;
 	int _new_pm_obstacle_count = 0;
+	int _new_pm_area_count = 0;
 
 	MutexLock lock(operations_mutex);
 	for (uint32_t i(0); i < active_maps.size(); i++) {
@@ -1419,6 +1438,7 @@ void GodotNavigationServer3D::physics_process(double p_delta_time) {
 		_new_pm_edge_connection_count += active_maps[i]->get_pm_edge_connection_count();
 		_new_pm_edge_free_count += active_maps[i]->get_pm_edge_free_count();
 		_new_pm_obstacle_count += active_maps[i]->get_pm_obstacle_count();
+		_new_pm_area_count += active_maps[i]->get_pm_area_count();
 	}
 
 	pm_region_count = _new_pm_region_count;
@@ -1430,6 +1450,7 @@ void GodotNavigationServer3D::physics_process(double p_delta_time) {
 	pm_edge_connection_count = _new_pm_edge_connection_count;
 	pm_edge_free_count = _new_pm_edge_free_count;
 	pm_obstacle_count = _new_pm_obstacle_count;
+	pm_area_count = _new_pm_area_count;
 }
 
 void GodotNavigationServer3D::init() {
@@ -1543,6 +1564,9 @@ int GodotNavigationServer3D::get_process_info(ProcessInfo p_info) const {
 		} break;
 		case INFO_OBSTACLE_COUNT: {
 			return pm_obstacle_count;
+		} break;
+		case INFO_AREA_COUNT: {
+			return pm_area_count;
 		} break;
 	}
 
